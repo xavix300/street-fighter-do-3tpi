@@ -45,7 +45,7 @@ public final class PersonagensCombateTeste extends GameApplication {
                     "A fábrica deve usar as escolhas dos dois lados");
             p1.atacar(AcaoCombate.LP);
             p2.atacar(AcaoCombate.LP);
-            for (int i = 0; i < 4; i++) gestor.atualizar(1.0 / 60);
+            for (int i = 0; i < 10; i++) gestor.atualizar(1.0 / 60);
             check(p1.vida() == 9640 && p2.vida() == 9640, "Personagem provisória também combate");
             int vida = p1.vida();
             var acao = p1.acao();
@@ -78,19 +78,45 @@ public final class PersonagensCombateTeste extends GameApplication {
                 }
             }
             vista.mostrar(AcaoCombate.GUARD, 3);
-            var placeholder = image.getImage();
+            var guarda = image.getImage();
             vista.mostrarAtaque(dados.get(AcaoCombate.MP), 0, 0);
-            check(image.getImage() == placeholder, "MP em falta deve usar a guarda própria");
+            check(image.getImage() != guarda, "MP deve usar a sequência própria");
             vista.mostrar(AcaoCombate.STANCE, 0);
-            check(image.getImage() == idle, "Stance em falta deve usar o idle próprio");
+            check(image.getImage() != idle, "Stance deve usar a sequência própria");
             vista.mostrarMovimento(dados.get(AcaoCombate.LOW_BLOCK), 0, 0);
             var lowStart = image.getImage();
             vista.mostrarMovimento(dados.get(AcaoCombate.LOW_BLOCK), 0, 4);
             check(image.getImage() != lowStart, "Animação visual deve avançar mesmo com um único frame lógico");
             vista.olharPara(-1);
             vista.definirPersonagem(Personagem.LUTADOR_01);
-            check(image.getImage() != placeholder && image.getScaleX() == -1, "Troca preserva orientação");
-            System.out.println("REAL FXGL PASS: seleção, fábrica, 37 movimentos próprios, MP/stance provisórios e troca sem reset");
+            check(image.getImage() != guarda && image.getScaleX() == -1, "Troca preserva orientação");
+            for (int i = 0; i < 90; i++) gestor.atualizar(1.0 / 60);
+            p2.getEntity().setX(760);
+            var vistaJogador = (VistaLutador) p2.getEntity().getViewComponent().getChildren().getLast();
+            var imagemJogador = (ImageView) vistaJogador.getChildren().getLast();
+            vista.definirPersonagem(Personagem.LUTADOR_02);
+            p2.definirBaixo(true);
+            for (var botao : new AcaoCombate[]{AcaoCombate.LP, AcaoCombate.MP, AcaoCombate.HP,
+                    AcaoCombate.LK, AcaoCombate.MK, AcaoCombate.HK, AcaoCombate.ANTI_AIR_CROUCH_MP}) {
+                p2.moverParaTras();
+                check(p2.acao() == AcaoCombate.LOW_BLOCK, "Baixo e trás devem manter a guarda baixa");
+                p2.atacar(botao);
+                var golpe = botao.agachado();
+                vista.mostrarAtaque(dados.get(golpe), 0, 0);
+                check(p2.acao() == golpe && imagemJogador.getImage() == image.getImage(),
+                        "O ataque tem de apresentar a primeira pose agachada imediatamente: " + golpe);
+                int ticks = 0;
+                while (p2.acao() == golpe && ticks++ < 200) gestor.atualizar(1.0 / 60);
+                vista.mostrar(AcaoCombate.LOW_BLOCK, Integer.MAX_VALUE);
+                check(p2.acao() == AcaoCombate.LOW_BLOCK && imagemJogador.getImage() == image.getImage(),
+                        "O fim do ataque deve entrar diretamente na guarda baixa sustentada: " + golpe);
+                for (int i = 0; i < 15; i++) gestor.atualizar(1.0 / 60);
+                p2.parar();
+                vista.mostrar(AcaoCombate.CROUCH, Integer.MAX_VALUE);
+                check(p2.acao() == AcaoCombate.CROUCH && imagemJogador.getImage() == image.getImage(),
+                        "Largar trás mantendo baixo deve conservar a postura agachada");
+            }
+            System.out.println("REAL FXGL PASS: seleção, fábrica, 40 sequências próprias e troca sem reset");
             System.exit(0);
         } catch (Throwable error) {
             error.printStackTrace();

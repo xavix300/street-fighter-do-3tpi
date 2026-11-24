@@ -17,6 +17,7 @@ import pt.aepombal.tpi.ruinas.modelo.DefinicaoAnimacao;
 import pt.aepombal.tpi.ruinas.modelo.PlanoVisualAtaque;
 import pt.aepombal.tpi.ruinas.modelo.Personagem;
 import java.io.InputStream;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -28,6 +29,8 @@ import java.util.Properties;
  * As poses tornam cada ação legível enquanto os sprites fotográficos não estão recortados.
  */
 public final class VistaLutador extends Group {
+
+    private static final String PACK_SEGUNDO_HD = "/assets/textures/fighters/fighter_02_hd/";
 
     private final Group corpo = new Group();
     private static final Map<AcaoCombate, List<Image>> SPRITES = carregarSprites();
@@ -45,6 +48,45 @@ public final class VistaLutador extends Group {
     private final Circle maoFrente = new Circle(5);
     private int orientacao;
     private Personagem personagem;
+
+    /**
+     * Carrega cada frame HD apenas quando aparece pela primeira vez. O pack
+     * completo descomprimido ocuparia cerca de 500 MB logo no menu; desta
+     * forma a qualidade 4x é preservada sem esse custo inicial.
+     */
+    private static final class ListaImagensLazy extends AbstractList<Image> {
+        private final String pasta;
+        private final String prefixo;
+        private final Image[] imagens;
+
+        private ListaImagensLazy(String pasta, String prefixo, int quantidade) {
+            this.pasta = pasta;
+            this.prefixo = prefixo;
+            imagens = new Image[quantidade];
+        }
+
+        @Override
+        public Image get(int index) {
+            if (index < 0 || index >= imagens.length) throw new IndexOutOfBoundsException(index);
+            Image imagem = imagens[index];
+            if (imagem != null) return imagem;
+            String caminho = pasta + prefixo + "_%03d.png".formatted(index + 1);
+            try (InputStream png = VistaLutador.class.getResourceAsStream(caminho)) {
+                if (png == null) throw new IllegalStateException("Falta PNG HD: " + caminho);
+                imagem = new Image(png);
+                if (imagem.isError()) throw new IllegalStateException("PNG HD inválido: " + caminho);
+                imagens[index] = imagem;
+                return imagem;
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("Não foi possível ler " + caminho, e);
+            }
+        }
+
+        @Override
+        public int size() {
+            return imagens.length;
+        }
+    }
 
     public VistaLutador(LadoLutador lado) {
         this(lado, Personagem.LUTADOR_01);
@@ -95,6 +137,12 @@ public final class VistaLutador extends Group {
         sprite.setY(0);
         sprite.setFitWidth(128);
         sprite.setFitHeight(112);
+        // Mantém os frames 4x (512 x 448) até à composição final. Assim o
+        // JavaFX reduz a imagem diretamente para a resolução física do ecrã,
+        // em vez de ampliar previamente uma cópia de apenas 128 x 112.
+        sprite.setSmooth(true);
+        sprite.setPreserveRatio(true);
+        sprite.setCache(false);
         getChildren().addAll(corpo, sprite);
         mostrar(AcaoCombate.IDLE, 0);
     }
@@ -244,27 +292,18 @@ public final class VistaLutador extends Group {
     private static Map<AcaoCombate, AtaqueVisual> carregarPackSegundo() {
         Map<AcaoCombate, AtaqueVisual> resultado = new EnumMap<>(AcaoCombate.class);
         for (AcaoCombate acao : AcaoCombate.values()) {
-            String pasta = "/assets/textures/fighters/fighter_02/" + acao.pastaAssets() + "/";
+            String pasta = PACK_SEGUNDO_HD + acao.pastaAssets() + "/";
             try (InputStream stream = VistaLutador.class.getResourceAsStream(pasta + "animacao.properties")) {
                 if (stream == null) continue;
                 Properties dados = new Properties();
                 dados.load(stream);
                 int quantidade = Integer.parseInt(dados.getProperty("poses"));
-                List<Image> imagens = new ArrayList<>();
-                for (int i = 1; i <= quantidade; i++) {
-                    String caminho = pasta + acao.pastaAssets() + "_%03d.png".formatted(i);
-                    try (InputStream png = VistaLutador.class.getResourceAsStream(caminho)) {
-                        if (png == null) throw new IllegalStateException("Falta PNG: " + caminho);
-                        Image imagem = new Image(png);
-                        if (imagem.isError()) throw new IllegalStateException("PNG inválido: " + caminho);
-                        imagens.add(imagem);
-                    }
-                }
+                List<Image> imagens = new ListaImagensLazy(pasta, acao.pastaAssets(), quantidade);
                 PlanoVisualAtaque plano = acao.eAtaque() ? new PlanoVisualAtaque(
                         Integer.parseInt(dados.getProperty("preparacao")),
                         Integer.parseInt(dados.getProperty("ativos")),
                         Integer.parseInt(dados.getProperty("recuperacao"))) : null;
-                resultado.put(acao, new AtaqueVisual(plano, List.copyOf(imagens)));
+                resultado.put(acao, new AtaqueVisual(plano, imagens));
             } catch (java.io.IOException e) {
                 throw new IllegalStateException("Não foi possível carregar " + pasta, e);
             }

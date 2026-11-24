@@ -38,7 +38,8 @@ public final class ComponenteLutador extends Component {
     public static final double LARGURA = 64 * ESCALA;
     public static final double ALTURA = 108 * ESCALA;
     public static final double CHAO_Y = 502 - ALTURA;
-    private static final int ESCALA_TEMPO_ATAQUE = 1;
+    // A apresentação, as hitboxes e a recuperação partilham o mesmo relógio.
+    private static final int ESCALA_TEMPO_ATAQUE = 3;
     private static final double GUARDA_MAXIMA = 100;
     private static final double RECUPERACAO_GUARDA_POR_SEGUNDO = 18;
     private static final double ATRASO_RECUPERACAO_GUARDA = 1.25;
@@ -96,12 +97,12 @@ public final class ComponenteLutador extends Component {
 
     /** Começa a andar na direção do adversário. */
     public void moverParaFrente() {
-        iniciarMovimento(1, AcaoCombate.WALK_FORWARD);
+        iniciarMovimento(1);
     }
 
     /** Começa a andar na direção oposta ao adversário. */
     public void moverParaTras() {
-        iniciarMovimento(-1, AcaoCombate.WALK_BACKWARD);
+        iniciarMovimento(-1);
     }
 
     /** Move numa direção fixa do ecrã: -1 para a esquerda, +1 para a direita. */
@@ -326,15 +327,11 @@ public final class ComponenteLutador extends Component {
         if (passoAtivo && tempoHitstop == 0) atualizarFrame(tpf);
     }
 
-    private void iniciarMovimento(int direcaoRelativa, AcaoCombate acaoMovimento) {
+    private void iniciarMovimento(int direcaoRelativa) {
         movimentoRelativoAoOponente = true;
         movimentoRelativo = Integer.signum(direcaoRelativa);
         movimento = movimentoRelativo * orientacaoAtual;
-        if (podeControlar() && salto.noChao()) {
-            if (acao != acaoMovimento) {
-                mudarAcao(acaoMovimento);
-            }
-        }
+        resolverComandosMantidos();
     }
 
     private void atualizarStun(double tpf) {
@@ -398,12 +395,7 @@ public final class ComponenteLutador extends Component {
         if (!podeControlar() || !salto.noChao()) {
             return;
         }
-        AcaoCombate pretendida;
-        if (baixoPremido && movimentoRelativo < 0) {
-            pretendida = AcaoCombate.LOW_BLOCK;
-        } else {
-            pretendida = acaoParaMovimento();
-        }
+        AcaoCombate pretendida = acaoParaMovimento();
         if (acao != pretendida) {
             mudarAcao(pretendida);
         }
@@ -552,10 +544,14 @@ public final class ComponenteLutador extends Component {
             throw new IllegalStateException("Faltam frames para " + novaAcao);
         }
         if (novaAcao.eAtaqueAereo()) ataqueAereoTeveContacto = false;
+        // As sequências de postura começam de pé. Quem já está em baixo entra na pose sustentada.
+        boolean manterAgachado = acao.eAgachado()
+                && (novaAcao == AcaoCombate.CROUCH || novaAcao == AcaoCombate.LOW_BLOCK);
         acao = novaAcao;
         indiceFrame = novaAcao.eSalto() ? salto.indiceFrame(animacoes.get(novaAcao).frames().size()) : 0;
         tempoNoFrame = 0;
-        tempoVisualFrames = 0;
+        tempoVisualFrames = manterAgachado
+                ? animacaoAtual().frames().stream().mapToInt(FrameCombate::duracaoFrames).sum() : 0;
         acertoRegistado = false;
         golpesRegistados.clear();
         String rotulo = gestor.rotuloAcao(novaAcao);

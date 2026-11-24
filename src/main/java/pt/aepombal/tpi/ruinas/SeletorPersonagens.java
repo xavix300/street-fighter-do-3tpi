@@ -148,7 +148,7 @@ final class SeletorPersonagens extends VBox {
         }
         detalhe.setText(indice == 0
                 ? "Lutador 01 · confirma para usar neste jogador."
-                : "Lutador 02 · 15 folhas próprias; MP e stance ainda provisórios.");
+                : "Lutador 02 · 40 sequências próprias; pacote HD completo.");
     }
 
     private static Label texto(String valor, int tamanho, String cor) {

@@ -3,7 +3,7 @@ package pt.aepombal.tpi.ruinas.modelo;
 /** Identidade visual independente do lado e das regras de combate. */
 public enum Personagem {
     LUTADOR_01("Lutador 01", "/assets/textures/fighter/idle/", false),
-    LUTADOR_02("Lutador 02", "/assets/textures/fighters/fighter_02/idle/", true);
+    LUTADOR_02("Lutador 02", "/assets/textures/fighters/fighter_02_hd/idle/", true);
 
     private final String nome;
     private final String pastaIdle;

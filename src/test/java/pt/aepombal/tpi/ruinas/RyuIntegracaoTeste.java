@@ -46,12 +46,12 @@ public class RyuIntegracaoTeste extends GameApplication {
             p.p1.moverParaTras(); tick(p,60);
             check(Math.abs(p.p1.getEntity().getX() - 140) < 1e-5, "Backward walk 160px/s");
             p = par(300,380);
-            p.p1.atacar(AcaoCombate.LP); tick(p,3);
-            check(p.p2.vida() == 10000, "LP must not hit before frame 4");
-            tick(p,1); check(p.p2.vida() == 9700, "LP must hit frame 4");
+            p.p1.atacar(AcaoCombate.LP); tick(p,9);
+            check(p.p2.vida() == 10000, "LP lento não pode acertar antes do tick 10");
+            tick(p,1); check(p.p2.vida() == 9700, "LP deve acertar no tick 10 com escala visual 3x");
             tick(p,60); check(p.p2.vida() == 9700, "Single hit must not repeat");
             p = par(300,380);
-            p.p1.atacar(AcaoCombate.LP); p.p2.atacar(AcaoCombate.LP); tick(p,4);
+            p.p1.atacar(AcaoCombate.LP); p.p2.atacar(AcaoCombate.LP); tick(p,10);
             check(p.p1.vida() == 9640 && p.p2.vida() == 9640, "Same-frame counter trade");
             p = par(300,750);
             p.p1.saltar(1); tick(p,3);
@@ -62,7 +62,7 @@ public class RyuIntegracaoTeste extends GameApplication {
             check(Math.abs(p.p1.getEntity().getY() + ComponenteLutador.ALTURA - 502) < 1e-6,
                     "Landing keeps feet on the arena floor at the new scale");
             check(Math.abs(p.p1.getEntity().getX() - (300 + MovimentoRyu.DISTANCIA_SALTO)) < 1e-6, "Jump distance");
-            System.out.println("REAL FXGL PASS: walk, LP frame 4, single-hit, simultaneous trade, prejump and landing");
+            System.out.println("REAL FXGL PASS: walk, LP 3x mais legível, single-hit, trade, prejump e landing");
             System.exit(0);
         } catch (Throwable e) {
             e.printStackTrace(); System.exit(1);

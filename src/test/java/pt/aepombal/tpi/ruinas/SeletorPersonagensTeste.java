@@ -57,7 +57,7 @@ public final class SeletorPersonagensTeste {
                 verificar(ConfiguracaoPartida.ATUAL.personagem(1) == Personagem.LUTADOR_01,
                         "Escolher P1 não deve alterar P2/CPU");
                 verificar(root.lookupAll(".label").stream().map(Label.class::cast)
-                        .anyMatch(l -> l.getText().contains("MP e stance")), "Aviso de imagens provisórias");
+                        .anyMatch(l -> l.getText().contains("40 sequências próprias")), "Estado do pacote HD");
                 ((Button) root.lookup("#escolher-jogador-2")).fire();
                 segundo.fire();
                 verificar(ConfiguracaoPartida.ATUAL.personagem(1) == Personagem.LUTADOR_02,

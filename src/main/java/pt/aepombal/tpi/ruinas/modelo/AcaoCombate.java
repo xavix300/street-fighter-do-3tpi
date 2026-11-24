@@ -111,6 +111,9 @@ public enum AcaoCombate {
 
     public boolean eSalto() { return this == JUMP || this == JUMP_SIDE; }
     public boolean eAtaqueAereo() { return name().startsWith("AIR_"); }
+    public boolean eAgachado() {
+        return this == CROUCH || this == LOW_BLOCK || this == ANTI_AIR_CROUCH_MP || name().startsWith("CROUCH_");
+    }
     public boolean exigeBloqueioAlto() { return eAtaqueAereo() || this == COLLARBONE_BREAKER; }
 
     public boolean eDirecional() {
