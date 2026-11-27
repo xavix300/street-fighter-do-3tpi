@@ -41,11 +41,11 @@ public final class PunicoesLutadorTeste {
         verificar(lutador.tipoAcertoRecebido(false) == TipoAcerto.PUNISH_COUNTER,
                 "Aterragem após contacto não é whiff");
         definir(lutador, "acao", AcaoCombate.HIT);
-        definir(lutador, "tempoStun", 0.2);
+        definir(lutador, "framesStun", 12);
         verificar(lutador.tipoAcertoRecebido(false) == TipoAcerto.NORMAL,
                 "Acertos durante hit-stun não repetem o counter");
         definir(lutador, "acao", AcaoCombate.IDLE);
-        definir(lutador, "tempoStun", 0.0);
+        definir(lutador, "framesStun", 0);
         definir(lutador, "framesRecuperacaoExtra", 0);
         verificar(lutador.tipoAcertoRecebido(false) == TipoAcerto.NORMAL, "Janela termina com recuperação");
         System.out.println("Componente: counters, whiff e defesa na recuperação extra: OK");

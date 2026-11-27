@@ -16,12 +16,14 @@ import javafx.scene.paint.Stop;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.Shape;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 import pt.aepombal.tpi.ruinas.componentes.ComponenteLutador;
+import pt.aepombal.tpi.ruinas.modelo.Arena;
 
 import static com.almasb.fxgl.dsl.FXGL.getip;
 import static com.almasb.fxgl.dsl.FXGL.getsp;
@@ -30,7 +32,8 @@ import static com.almasb.fxgl.dsl.FXGL.getsp;
 final class HudCombate {
     private HudCombate() { }
 
-    static Pane criar() {
+    static Pane criar(Arena arena) {
+        boolean atrio = arena == Arena.ATRIO;
         Pane hud = new Pane();
         hud.setPrefSize(960, 120);
         hud.setMouseTransparent(true);
@@ -38,26 +41,51 @@ final class HudCombate {
         sombra.setFill(new LinearGradient(0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
                 new Stop(0, Color.web("#071B30", .96)),
                 new Stop(.65, Color.web("#071B30", .8)), new Stop(1, Color.TRANSPARENT)));
+        if (atrio) {
+            // O centro da fotografia contém o monitor. A sombra continua por trás das barras laterais.
+            sombra.setClip(Shape.subtract(new Rectangle(960, 146), new Rectangle(407, 53, 167, 120)));
+        }
         hud.getChildren().add(sombra);
-        hud.getChildren().addAll(lado(false), lado(true));
+        hud.getChildren().addAll(lado(false, 32), lado(true, atrio ? 574 : 554));
 
-        Polygon centro = new Polygon(448, 24, 529, 24, 512, 93, 431, 93);
-        centro.setFill(Color.web("#0B2743"));
-        centro.setStroke(Color.web(EstiloTpi.LARANJA));
-        hud.getChildren().addAll(centro,
-                texto("VERSUS", 440, 40, 80, 10, EstiloTpi.LARANJA, TextAlignment.CENTER),
-                texto("VS", 440, 76, 80, 31, "#F2F0E8", TextAlignment.CENTER),
-                texto("TPI FIGHTER  /  OFICINA", 330, 15, 300, 9, "#ACB6C2", TextAlignment.CENTER));
-        Text frames = texto("", 365, 115, 230, 9, "#BBC9D5", TextAlignment.CENTER);
+        Text nomeArena = texto("TPI FIGHTER  /  " + arena.nomeNoEcra(), 330, 15, 300, 9,
+                "#ACB6C2", TextAlignment.CENTER);
+        nomeArena.setId("nome-arena");
+        hud.getChildren().add(nomeArena);
+        if (!atrio) {
+            Polygon centro = new Polygon(448, 24, 529, 24, 512, 93, 431, 93);
+            centro.setFill(Color.web("#0B2743"));
+            centro.setStroke(Color.web(EstiloTpi.LARANJA));
+            hud.getChildren().addAll(centro,
+                    texto("VERSUS", 440, 40, 80, 10, EstiloTpi.LARANJA, TextAlignment.CENTER),
+                    texto("VS", 440, 76, 80, 31, "#F2F0E8", TextAlignment.CENTER));
+        }
+        TextAlignment alinhamento = atrio ? TextAlignment.LEFT : TextAlignment.CENTER;
+        Text frames = texto("", atrio ? 32 : 365, 115, 230, 9, "#BBC9D5", alinhamento);
         frames.textProperty().bind(getsp("frameData"));
-        Text tipoAcerto = texto("", 230, 134, 500, 12, EstiloTpi.LARANJA, TextAlignment.CENTER);
+        frames.visibleProperty().bind(DefinicoesJogo.ATUAIS.dadosDeCombate);
+        Text tipoAcerto = texto("", atrio ? 32 : 230, 134, atrio ? 370 : 500, 12, EstiloTpi.LARANJA, alinhamento);
         tipoAcerto.textProperty().bind(getsp("tipoAcerto"));
-        hud.getChildren().addAll(frames, tipoAcerto, EstiloTpi.cantos());
+        hud.getChildren().addAll(frames, tipoAcerto, combo(false), combo(true), EstiloTpi.cantos());
         return hud;
     }
 
-    private static Group lado(boolean cpu) {
-        double x = cpu ? 554 : 32;
+    private static Group combo(boolean oponente) {
+        double x = oponente ? 728 : 32;
+        String cor = oponente ? EstiloTpi.LARANJA : "#59BCFF";
+        Polygon fundo = new Polygon(7, 0, 200, 0, 193, 29, 0, 29);
+        fundo.setFill(Color.web("#071B30", .92));
+        fundo.setStroke(Color.web(cor, .85));
+        Text total = texto("", 10, 19, 180, 12, "#F4F2EC", TextAlignment.CENTER);
+        total.textProperty().bind(getsp(oponente ? "comboOponente" : "comboJogador"));
+        Group grupo = new Group(fundo, total);
+        grupo.setTranslateX(x);
+        grupo.setTranslateY(147);
+        grupo.visibleProperty().bind(total.textProperty().isNotEmpty());
+        return grupo;
+    }
+
+    private static Group lado(boolean cpu, double x) {
         String cor = cpu ? EstiloTpi.LARANJA : EstiloTpi.AZUL;
         TextAlignment alinhamento = cpu ? TextAlignment.RIGHT : TextAlignment.LEFT;
         boolean versus = ConfiguracaoPartida.ATUAL.versus();
@@ -125,6 +153,7 @@ final class HudCombate {
 
     static Pane ajuda() {
         Pane ajuda = new Pane();
+        ajuda.visibleProperty().bind(DefinicoesJogo.ATUAIS.ajudaDosControlos);
         ajuda.setMouseTransparent(true);
         ajuda.setTranslateY(528);
         Rectangle fundo = new Rectangle(960, 32, Color.web("#071B30", .86));

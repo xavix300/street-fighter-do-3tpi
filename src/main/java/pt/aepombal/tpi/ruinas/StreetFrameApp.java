@@ -2,13 +2,14 @@ package pt.aepombal.tpi.ruinas;
 
 import com.almasb.fxgl.app.GameApplication;
 import com.almasb.fxgl.app.GameSettings;
+import com.almasb.fxgl.audio.Music;
+import com.almasb.fxgl.dsl.FXGL;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Pane;
 import pt.aepombal.tpi.ruinas.componentes.ComponenteLutador;
+import pt.aepombal.tpi.ruinas.componentes.VistaLutador;
 import pt.aepombal.tpi.ruinas.logica.GestorCombate;
 import pt.aepombal.tpi.ruinas.modelo.AcaoCombate;
-import pt.aepombal.tpi.ruinas.modelo.DadosCombateException;
-import pt.aepombal.tpi.ruinas.modelo.RepositorioFrames;
 import pt.aepombal.tpi.ruinas.modelo.ProgressoCombate;
 import pt.aepombal.tpi.ruinas.modelo.LadoLutador;
 
@@ -27,11 +28,16 @@ public final class StreetFrameApp extends GameApplication {
     private final ProgressoCombate progresso = new ProgressoCombate();
     private static StreetFrameApp instancia;
     private final EntradasPartida entradas = new EntradasPartida();
-    private final int[] anteriores = new int[2];
+    private final int[] comandosAnteriores = new int[2];
     private boolean sincronizar = true;
+    private Music musicaCombate;
 
     public StreetFrameApp() { instancia = this; }
     static StreetFrameApp instancia() { return instancia; }
+
+    void prepararPartida() {
+        progresso.reiniciar(ConfiguracaoPartida.ATUAL.dificuldadeCpu());
+    }
 
     void aplicarPersonagens() {
         if (gestor == null) return;
@@ -48,7 +54,7 @@ public final class StreetFrameApp extends GameApplication {
         settings.setMainMenuEnabled(true);
         settings.setCloseConfirmation(false);
         settings.setFullScreenAllowed(true);
-        settings.setFullScreenFromStart(true);
+        settings.setFullScreenFromStart(DefinicoesJogo.ATUAIS.ecraInteiro);
         settings.addEngineService(ServicoControlos.class);
         settings.setSceneFactory(new com.almasb.fxgl.app.scene.SceneFactory() {
             @Override
@@ -69,6 +75,13 @@ public final class StreetFrameApp extends GameApplication {
     }
 
     @Override
+    protected void onPreInit() {
+        var definicoes = DefinicoesJogo.ATUAIS;
+        FXGL.getSettings().setGlobalMusicVolume(definicoes.musica);
+        FXGL.getSettings().setGlobalSoundVolume(definicoes.som);
+    }
+
+    @Override
     protected void initGameVars(Map<String, Object> vars) {
         vars.put("vidaJogador", ComponenteLutador.VIDA_MAXIMA);
         vars.put("vidaOponente", ComponenteLutador.VIDA_MAXIMA);
@@ -77,9 +90,11 @@ public final class StreetFrameApp extends GameApplication {
         vars.put("pontos", 0);
         vars.put("acaoJogador", "EM GUARDA");
         vars.put("acaoOponente", "EM GUARDA");
-        vars.put("dificuldade", "EQUILIBRADO");
+        vars.put("dificuldade", "NÍVEL " + progresso.dificuldade().nivel());
         vars.put("frameData", "FRAME ADVANTAGE  —");
         vars.put("tipoAcerto", "");
+        vars.put("comboJogador", "");
+        vars.put("comboOponente", "");
     }
 
     @Override
@@ -97,6 +112,9 @@ public final class StreetFrameApp extends GameApplication {
 
     @Override
     protected void initGame() {
+        VistaLutador.prepararCombate();
+        VistaLutador.prepararIdle(ConfiguracaoPartida.ATUAL.personagem(0));
+        VistaLutador.prepararIdle(ConfiguracaoPartida.ATUAL.personagem(1));
         gestor = criarGestor();
         getGameWorld().addEntityFactory(new FabricaEntidades(gestor));
         gestor.criarMundo();
@@ -106,38 +124,66 @@ public final class StreetFrameApp extends GameApplication {
     @Override
     protected void onUpdate(double tpf) {
         if (gestor == null) return;
+        if (musicaCombate == null) musicaCombate = FXGL.loopBGM("ritmo-do-campus.wav");
+        long agora = System.nanoTime();
         var comandos = com.almasb.fxgl.dsl.FXGL.getService(ServicoControlos.class);
         var config = ConfiguracaoPartida.ATUAL;
+        int comando1 = comandos.botoes(0), comando2 = comandos.botoes(1);
         for (int i = 0; i < (gestor.doisJogadores() ? 2 : 1); i++) {
-            int atual = entradas.botoes(config, i, comandos.botoes(0), comandos.botoes(1));
-            int novos = sincronizar ? 0 : atual & ~anteriores[i];
-            anteriores[i] = atual;
+            int comando = entradas.botoesComando(config, i, comando1, comando2);
+            int novos = sincronizar ? 0 : comando & ~comandosAnteriores[i];
+            comandosAnteriores[i] = comando;
             if ((novos & 0x10) != 0) {
                 com.almasb.fxgl.dsl.FXGL.getGameController().gotoGameMenu();
                 return;
             }
-            aplicarEntrada(i == 0 ? LadoLutador.JOGADOR : LadoLutador.OPONENTE, atual, novos);
+            var lado = i == 0 ? LadoLutador.JOGADOR : LadoLutador.OPONENTE;
+            int teclado = entradas.fonteTeclado(config, i);
+            if (teclado >= 0) {
+                for (var pressao = entradas.proximaPressao(teclado); pressao != null;
+                     pressao = entradas.proximaPressao(teclado)) {
+                    int estado = pressao.botoes() | comando;
+                    aplicarDirecao(lado, estado);
+                    if (pressao.novo() == 1 && EntradasPartida.saltar(estado)) {
+                        gestor.saltarHumano(lado, EntradasPartida.direcao(estado));
+                    }
+                    aplicarBotoes(lado, pressao.novo());
+                }
+            }
+            int atual = entradas.botoes(config, i, comando1, comando2);
+            aplicarDirecao(lado, atual);
+            if (EntradasPartida.saltar(atual)) gestor.saltarHumano(lado, EntradasPartida.direcao(atual));
+            aplicarBotoes(lado, novos);
         }
+        entradas.limparPressoes();
         sincronizar = false;
-        gestor.atualizar(tpf);
+        gestor.atualizarAte(agora);
     }
 
-    private void aplicarEntrada(LadoLutador lado, int botoes, int novos) {
-        gestor.moverHumano(lado, EntradasPartida.direcao(botoes));
-        gestor.baixoHumano(lado, (botoes & 2) != 0);
-        if (EntradasPartida.saltar(botoes)) gestor.saltarHumano(lado, EntradasPartida.direcao(botoes));
-        if ((novos & 0x4000) != 0) gestor.atacarHumano(lado, AcaoCombate.LP);
-        if ((novos & 0x8000) != 0) gestor.atacarHumano(lado, AcaoCombate.MP);
-        if ((novos & 0x0200) != 0) gestor.atacarHumano(lado, AcaoCombate.HP);
-        if ((novos & 0x1000) != 0) gestor.atacarHumano(lado, AcaoCombate.LK);
-        if ((novos & 0x2000) != 0) gestor.atacarHumano(lado, AcaoCombate.MK);
+    private void aplicarDirecao(LadoLutador lado, int botoes) {
+        gestor.direcaoHumano(lado, EntradasPartida.direcao(botoes), (botoes & 2) != 0);
+    }
+
+    private void aplicarBotoes(LadoLutador lado, int novos) {
         if ((novos & 0x0100) != 0) gestor.atacarHumano(lado, AcaoCombate.HK);
-        if ((novos & 0x0020) != 0) gestor.provocarHumano(lado);
+        else if ((novos & 0x0200) != 0) gestor.atacarHumano(lado, AcaoCombate.HP);
+        else if ((novos & 0x2000) != 0) gestor.atacarHumano(lado, AcaoCombate.MK);
+        else if ((novos & 0x8000) != 0) gestor.atacarHumano(lado, AcaoCombate.MP);
+        else if ((novos & 0x1000) != 0) gestor.atacarHumano(lado, AcaoCombate.LK);
+        else if ((novos & 0x4000) != 0) gestor.atacarHumano(lado, AcaoCombate.LP);
+        else if ((novos & 0x0020) != 0) gestor.provocarHumano(lado);
     }
 
     void limparTeclado() {
         entradas.limpar();
         sincronizar = true;
+        if (gestor != null) gestor.reiniciarRelogio();
+    }
+
+    void pararMusica() {
+        if (musicaCombate == null) return;
+        FXGL.getAudioPlayer().stopMusic(musicaCombate);
+        musicaCombate = null;
     }
 
     @Override
@@ -147,17 +193,14 @@ public final class StreetFrameApp extends GameApplication {
     }
 
     private GestorCombate criarGestor() {
-        try {
-            var animacoes = new RepositorioFrames().carregar(Path.of("dados", "frames.csv"));
-            return new GestorCombate(animacoes, Path.of("dados", "recordes.csv"), progresso,
-                    ConfiguracaoPartida.ATUAL.versus());
-        } catch (DadosCombateException e) {
-            throw new IllegalStateException("Não foi possível iniciar os dados de combate.", e);
-        }
+        var config = ConfiguracaoPartida.ATUAL;
+        var combate = new GestorCombate(Path.of("dados", "recordes.csv"), progresso, config.versus(), config.arena());
+        combate.efeitosVisuais(DefinicoesJogo.ATUAIS.efeitosVisuais);
+        return combate;
     }
 
     private Pane criarHudArcade() {
-        return HudCombate.criar();
+        return HudCombate.criar(gestor.arena());
     }
 
     private Pane criarAjudaControlos() {

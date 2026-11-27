@@ -2,34 +2,27 @@ package pt.aepombal.tpi.ruinas.componentes;
 
 import pt.aepombal.tpi.ruinas.logica.GestorCombate;
 import pt.aepombal.tpi.ruinas.modelo.AcaoCombate;
+import pt.aepombal.tpi.ruinas.modelo.Dificuldade;
 
-// [IA] IA intermédia que alterna aproximação, bloqueio e golpes médios.
-/** IA equilibrada para a primeira ronda. */
+/** Alterna pressão com pausas, deixando espaço para o jogador responder. */
 public final class OponenteEquilibrado extends ComportamentoOponente {
 
-    private boolean proximoAtaque;
+    private boolean descansar;
 
-    public OponenteEquilibrado(GestorCombate gestor) {
-        super(gestor);
+    public OponenteEquilibrado(GestorCombate gestor, Dificuldade dificuldade) {
+        super(gestor, dificuldade);
     }
 
     @Override
-    protected void decidir() {
-        if (gestor.distanciaAteJogador(lutador()) > 105) {
-            lutador().moverParaFrente();
-            return;
-        }
-        if (proximoAtaque) {
-            atacarVariado(AcaoCombate.LP, AcaoCombate.MP, AcaoCombate.HP,
-                    AcaoCombate.LK, AcaoCombate.MK, AcaoCombate.HK);
+    protected void decidir(ComponenteLutador alvo) {
+        if (descansar) {
+            lutador().parar();
+            descansar = false;
+        } else if (atacarAoAlcance(alvo, AcaoCombate.LP, AcaoCombate.MP, AcaoCombate.HP,
+                AcaoCombate.LK, AcaoCombate.MK, AcaoCombate.HK)) {
+            descansar = true;
         } else {
-            lutador().moverParaTras();
+            lutador().moverParaFrente();
         }
-        proximoAtaque = !proximoAtaque;
-    }
-
-    @Override
-    protected double intervaloDecisao() {
-        return 0.42;
     }
 }

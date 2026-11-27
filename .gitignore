@@ -2,6 +2,7 @@ target/
 .idea/
 *.iml
 dados/recordes.csv
+dados/definicoes.properties
 logs/
 system/
 .opencode/opencode.json

@@ -1,5 +1,7 @@
 package pt.aepombal.tpi.ruinas;
 
+import pt.aepombal.tpi.ruinas.modelo.Arena;
+import pt.aepombal.tpi.ruinas.modelo.Dificuldade;
 import pt.aepombal.tpi.ruinas.modelo.Personagem;
 import java.util.Objects;
 
@@ -17,12 +19,24 @@ final class ConfiguracaoPartida {
 
     static final ConfiguracaoPartida ATUAL = new ConfiguracaoPartida();
     private boolean versus;
+    private Arena arena = Arena.OFICINA;
+    private Dificuldade dificuldadeCpu = Dificuldade.INICIAL;
     private final Fonte[] fontes = {Fonte.TECLADO_1, Fonte.TECLADO_2};
     private final Personagem[] personagens = {Personagem.LUTADOR_01, Personagem.LUTADOR_01};
 
     boolean versus() { return versus; }
+    Arena arena() { return arena; }
+    Dificuldade dificuldadeCpu() { return dificuldadeCpu; }
     Fonte fonte(int jogador) { return fontes[jogador]; }
     Personagem personagem(int jogador) { return personagens[jogador]; }
+
+    void selecionarArena(Arena arena) {
+        this.arena = Objects.requireNonNull(arena);
+    }
+
+    void selecionarNivelCpu(int nivel) {
+        dificuldadeCpu = Dificuldade.deNivel(nivel);
+    }
 
     void selecionarPersonagem(int jogador, Personagem personagem) {
         personagens[jogador] = Objects.requireNonNull(personagem);

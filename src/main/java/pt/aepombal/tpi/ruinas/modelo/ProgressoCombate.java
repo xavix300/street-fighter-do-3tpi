@@ -4,7 +4,11 @@ package pt.aepombal.tpi.ruinas.modelo;
 /** Estado de progressão da sessão de combate. */
 public final class ProgressoCombate {
 
-    private Dificuldade dificuldade = Dificuldade.EQUILIBRADO;
+    private Dificuldade dificuldade = Dificuldade.INICIAL;
+
+    public void reiniciar(Dificuldade inicial) {
+        dificuldade = inicial;
+    }
 
     /** Devolve a dificuldade da ronda seguinte. */
     public Dificuldade dificuldade() {

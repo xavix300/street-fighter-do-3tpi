@@ -1,4 +1,5 @@
 """Extract native-resolution key poses without cutting limbs at grid lines."""
+import argparse
 from pathlib import Path
 
 import cv2
@@ -20,7 +21,7 @@ LONG = {
 }
 
 
-def extract(name, count, columns, rows):
+def extract(name, count, columns, rows, output):
     rgba = np.array(Image.open(SHEETS / f"{name}.png").convert("RGBA"))
     height, width = rgba.shape[:2]
     rgb = rgba[:, :, :3].astype(np.int16)
@@ -53,7 +54,7 @@ def extract(name, count, columns, rows):
         cells[idx] = Image.fromarray(tile)
     if set(cells) != set(range(count)):
         raise ValueError(f"{name}: unexpected cells {sorted(cells)} for {count} poses")
-    folder = OUTPUT / name
+    folder = output / name
     folder.mkdir(parents=True, exist_ok=True)
     for idx, tile in cells.items():
         tile.crop(tile.getbbox()).save(folder / f"{name}_{idx+1:03}.png")
@@ -61,7 +62,10 @@ def extract(name, count, columns, rows):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--destino", type=Path, default=OUTPUT)
+    output = parser.parse_args().destino
     total = sum(extract(name, count, 5 if name == "knockout" else 4,
-                        2 if name == "knockout" else 3) for name, count in SHORT.items())
-    total += sum(extract(name, 24, 6, 4) for name in sorted(LONG))
+                        2 if name == "knockout" else 3, output) for name, count in SHORT.items())
+    total += sum(extract(name, 24, 6, 4, output) for name in sorted(LONG))
     print(f"453 poses. {total} silhouettes cross the original grid lines.")

@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "canvas": {
+    "width": 512,
+    "height": 448,
+    "background": "transparent",
+    "minimum_margin_px": 8
+  },
+  "alignment": {
+    "coordinate_origin": "top_left",
+    "baseline_y": 432,
+    "pivot": {
+      "x": 256,
+      "y": 432
+    },
+    "source_anchor": "midpoint_between_feet_projected_to_ground_in_idle_reference",
+    "preserve_pose_offset_from_source_anchor": true,
+    "recenter_each_frame": false,
+    "airborne": {
+      "use_ground_pivot": true,
+      "preserve_body_offset": true,
+      "world_trajectory": "game_runtime"
+    }
+  },
+  "scale": {
+    "idle_target_height_px": 400,
+    "idle_measurement": "max_clean_silhouette_height",
+    "silhouette_alpha_min": 1,
+    "factor_formula": "idle_target_height_px / source_idle_height_px",
+    "scope": "one_fixed_factor_per_character",
+    "source_geometry": "require_registration_to_idle_source_coordinates",
+    "allow_action_or_frame_scale_overrides": false
+  },
+  "orientation": {
+    "facing": "right",
+    "mirror_confirmed_left_facing_sources": true
+  },
+  "appearance": {
+    "style": "photographic",
+    "preserve_character_clothing_colors": true,
+    "pixelation": false,
+    "draw_outline": false,
+    "tone": {
+      "reference_action": "idle",
+      "sample_alpha_min": 224,
+      "luminance_percentiles": [25, 50, 75],
+      "strength": 0.8,
+      "max_exposure_shift_stops": 0.8,
+      "contrast_limits": [0.88, 1.12],
+      "temporal_radius_frames": 2,
+      "cyclic_actions": ["idle", "stance", "guard", "walk_forward", "walk_backward"]
+    },
+    "halo_cleanup": {
+      "alpha_max": 224,
+      "interior_alpha_min": 248,
+      "neighbor_radius_px": 4,
+      "luminance_gap_min": 0.08,
+      "green_excess_min": 0.05,
+      "max_strength": 0.85
+    }
+  },
+  "frame_policy": {
+    "allow_body_clipping": false,
+    "allow_resize_or_shift_to_fit": false,
+    "on_out_of_spec": "fail_frame"
+  },
+  "validation": {
+    "idle_height_tolerance_px": 2,
+    "geometry_position_tolerance_px": 2,
+    "geometry_mask_mismatch_max": 0.01,
+    "alpha_solid_min": 128,
+    "combat_mask_alpha_min": 100,
+    "brightness_tolerance_stops": 0.6,
+    "contrast_ratio_range": [0.65, 1.55],
+    "chromaticity_p95_tolerance": 0.025,
+    "isolated_opaque_pixels_max": 2,
+    "green_halo_pixels_max": 0
+  },
+  "characters": {
+    "fighter_01": {
+      "idle_calibration": {
+        "source": "assets/source_frames/idle/idle_*.webp",
+        "provenance": "measured_on_cleaned_originals",
+        "reference_frame": "idle_001.webp",
+        "source_idle_height_px": 646
+      },
+      "scale_factor": 0.6191950464396285
+    },
+    "fighter_02": {
+      "idle_calibration": {
+        "source": "fighter_lote_01_10_imagens.zip",
+        "archive_member": "fighter/idle/idle_sheet.png",
+        "source_sha256": "fd5aa4ea0516c1b2a68ce304645a9a37c800452c91dcb40210f98df1fe5c9112",
+        "provenance": "derived_from_idle_import_scale",
+        "manifest": "output/fighter-02-lote-01/importacao.json",
+        "manifest_entry": "animations.idle",
+        "source_idle_height_px": 353
+      },
+      "scale_factor": 1.13314447592068
+    }
+  }
+}

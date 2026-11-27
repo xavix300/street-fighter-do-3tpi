@@ -99,10 +99,12 @@ final class MenuPrincipal extends FXGLMenu {
 
     private void ativar(int indice) {
         switch (indice) {
-            case 0 -> PainelMenu.escolherPartida(getContentRoot(), this::fireNewGame);
+            case 0 -> PainelMenu.escolherPartida(getContentRoot(), () -> {
+                StreetFrameApp.instancia().prepararPartida();
+                fireNewGame();
+            });
             case 1 -> PainelMenu.personagens(getContentRoot());
-            case 2 -> PainelMenu.mensagem(getContentRoot(), "ARENAS / OFICINA",
-                    "O combate decorre na oficina do campus.\n\nA seleção de outras arenas ainda não está disponível.");
+            case 2 -> PainelMenu.arenas(getContentRoot());
             case 3 -> PainelMenu.definicoes(getContentRoot());
             case 4 -> PainelMenu.confirmar(getContentRoot(), "SAIR DO JOGO",
                     "Queres sair do TPI Fighter?", this::fireExit);

@@ -3,45 +3,165 @@ package pt.aepombal.tpi.ruinas.componentes;
 import com.almasb.fxgl.entity.component.Component;
 import pt.aepombal.tpi.ruinas.logica.GestorCombate;
 import pt.aepombal.tpi.ruinas.modelo.AcaoCombate;
+import pt.aepombal.tpi.ruinas.modelo.Dificuldade;
+import pt.aepombal.tpi.ruinas.modelo.FaseAtaque;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
-// [IA] Base abstrata para as três IAs de oponente, usada para R1/R2.
-/** Comportamento comum de uma IA de oponente. */
+/** Observa a luta a 60 Hz e delega a pressão em neutro a cada estilo. */
 public abstract class ComportamentoOponente extends Component {
 
-    protected final GestorCombate gestor;
-    private double tempoAteDecisao;
-    private AcaoCombate ultimoAtaque;
+    private static final int TICKS_MEMORIA = 90;
+    private static final double DISTANCIA_REACAO = 170;
+    private static final int JANELA_ANTI_AIR = 18;
+    private static final List<AcaoCombate> GOLPES_PUNICAO = List.of(
+            AcaoCombate.LP, AcaoCombate.MP, AcaoCombate.MK, AcaoCombate.CROUCH_LK,
+            AcaoCombate.CROUCH_MP, AcaoCombate.CROUCH_MK);
+    private static final List<AcaoCombate> GOLPES_ANTI_AIR = List.of(
+            AcaoCombate.ANTI_AIR_MP, AcaoCombate.ANTI_AIR_CROUCH_MP);
 
-    protected ComportamentoOponente(GestorCombate gestor) {
+    protected final GestorCombate gestor;
+    private final Dificuldade dificuldade;
+    private int ticksAteDecisao;
+    private AcaoCombate ultimoAtaque;
+    private AcaoCombate acaoObservada;
+    private AcaoCombate ultimoAtaqueObservado;
+    private int ticksObservados;
+    private int ticksSemAtaque;
+    private int ticksNoAr;
+    private boolean ataqueRepetido;
+    private boolean vaiDefender;
+    private boolean defesaReativa;
+    private boolean respondeuAoGolpe;
+    private boolean respondeuAoSalto;
+
+    protected ComportamentoOponente(GestorCombate gestor, Dificuldade dificuldade) {
         this.gestor = gestor;
+        this.dificuldade = dificuldade;
     }
 
-    @Override
-    public final void onUpdate(double tpf) {
-        tempoAteDecisao -= tpf;
-        if (tempoAteDecisao <= 0) {
-            decidir();
-            tempoAteDecisao = intervaloDecisao();
+    public final int nivel() { return dificuldade.nivel(); }
+
+    public final void atualizarPasso() {
+        var cpu = lutador();
+        var alvo = gestor.oponenteDe(cpu);
+        if (alvo == null) return;
+        observar(alvo);
+        if (!cpu.podeAgirNoChao() || reagir(cpu, alvo)) return;
+        if (ticksAteDecisao == 0) {
+            decidir(alvo);
+            ticksAteDecisao = dificuldade.ticksDecisao();
+        }
+        ticksAteDecisao--;
+    }
+
+    private void observar(ComponenteLutador alvo) {
+        AcaoCombate acao = alvo.acao();
+        if (acao != acaoObservada) {
+            acaoObservada = acao;
+            ticksObservados = 0;
+            if (acao.eAtaque()) {
+                ataqueRepetido = dificuldade.leRepeticoes() && acao == ultimoAtaqueObservado;
+                ultimoAtaqueObservado = acao;
+                respondeuAoGolpe = false;
+                vaiDefender = ataqueRepetido
+                        || ThreadLocalRandom.current().nextInt(100) < dificuldade.chanceDefesa();
+            }
+        }
+        ticksObservados++;
+        if (acao.eAtaque()) {
+            ticksSemAtaque = 0;
+        } else if (ultimoAtaqueObservado != null && ++ticksSemAtaque >= TICKS_MEMORIA) {
+            ultimoAtaqueObservado = null;
+        }
+        if (alvo.estaNoAr()) {
+            ticksNoAr++;
+        } else {
+            ticksNoAr = 0;
+            respondeuAoSalto = false;
         }
     }
 
-    /** Executa a decisão específica deste estilo de IA. */
-    protected abstract void decidir();
-
-    /** Define a frequência de decisão deste estilo. */
-    protected abstract double intervaloDecisao();
-
-    /** Alterna golpes disponíveis sem repetir imediatamente o anterior. */
-    protected void atacarVariado(AcaoCombate... opcoes) {
-        AcaoCombate escolha;
-        do {
-            escolha = opcoes[ThreadLocalRandom.current().nextInt(opcoes.length)];
-        } while (opcoes.length > 1 && escolha == ultimoAtaque);
-        ultimoAtaque = escolha;
-        lutador().parar();
-        lutador().atacar(escolha);
+    private boolean reagir(ComponenteLutador cpu, ComponenteLutador alvo) {
+        if (distancia() <= DISTANCIA_REACAO) {
+            if (dificuldade.usaAntiAir() && !respondeuAoSalto && ticksNoAr >= dificuldade.ticksReacao()
+                    && atacarMaisRapido(cpu, alvo, GOLPES_ANTI_AIR, JANELA_ANTI_AIR)) {
+                respondeuAoSalto = true;
+                return true;
+            }
+            FaseAtaque fase = alvo.faseAtaqueAtual();
+            if (vaiDefender && ticksObservados >= dificuldade.ticksReacao()
+                    && (fase == FaseAtaque.PREPARACAO || fase == FaseAtaque.ATIVA)) {
+                defesaReativa = true;
+                cpu.definirBaixo(alvo.acao().exigeBloqueioBaixo());
+                cpu.moverParaTras();
+                return true;
+            }
+            terminarDefesaReativa();
+            if (!respondeuAoGolpe && (ataqueRepetido || dificuldade.puneGolpesIsolados())
+                    && ticksObservados >= dificuldade.ticksReacao() && alvo.emRecuperacaoVulneravel()
+                    && atacarMaisRapido(cpu, alvo, GOLPES_PUNICAO, alvo.framesRecuperacaoRestantes() + 1)) {
+                respondeuAoGolpe = true;
+                return true;
+            }
+        } else {
+            terminarDefesaReativa();
+        }
+        return false;
     }
+
+    private boolean atacarMaisRapido(ComponenteLutador cpu, ComponenteLutador alvo,
+                                     List<AcaoCombate> candidatos, int janela) {
+        AcaoCombate golpe = null;
+        for (AcaoCombate candidato : candidatos) {
+            int inicio = cpu.preverContacto(candidato, alvo, janela);
+            if (inicio <= janela) {
+                golpe = candidato;
+                janela = inicio - 1;
+            }
+        }
+        if (golpe == null) return false;
+        atacar(golpe);
+        return true;
+    }
+
+    private void atacar(AcaoCombate golpe) {
+        defesaReativa = false;
+        ultimoAtaque = golpe;
+        var cpu = lutador();
+        cpu.parar();
+        cpu.definirBaixo(golpe.eAgachado());
+        cpu.atacar(golpe);
+        cpu.definirBaixo(false);
+    }
+
+    private void terminarDefesaReativa() {
+        if (!defesaReativa) return;
+        defesaReativa = false;
+        lutador().parar();
+        lutador().definirBaixo(false);
+    }
+
+    /** Executa a decisão em neutro específica deste estilo. */
+    protected abstract void decidir(ComponenteLutador alvo);
+
+    /** Varia os golpes que podem chegar ao alvo na sua posição atual. */
+    protected boolean atacarAoAlcance(ComponenteLutador alvo, AcaoCombate... opcoes) {
+        if (distancia() > DISTANCIA_REACAO) return false;
+        var cpu = lutador();
+        var candidatos = new ArrayList<AcaoCombate>();
+        for (AcaoCombate golpe : opcoes) {
+            if (cpu.preverContacto(golpe, alvo, Integer.MAX_VALUE) < Integer.MAX_VALUE) candidatos.add(golpe);
+        }
+        if (candidatos.isEmpty()) return false;
+        if (candidatos.size() > 1) candidatos.remove(ultimoAtaque);
+        atacar(candidatos.get(ThreadLocalRandom.current().nextInt(candidatos.size())));
+        return true;
+    }
+
+    protected double distancia() { return gestor.distanciaAteJogador(lutador()); }
 
     /** Devolve o componente do lutador que tem esta IA. */
     protected ComponenteLutador lutador() {

@@ -4,15 +4,18 @@ import com.almasb.fxgl.entity.Entity;
 import com.almasb.fxgl.entity.SpawnData;
 import javafx.scene.Group;
 import javafx.animation.PauseTransition;
+import javafx.beans.value.ObservableBooleanValue;
+import javafx.geometry.Point2D;
 import javafx.util.Duration;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import pt.aepombal.tpi.ruinas.FabricaEntidades;
 import pt.aepombal.tpi.ruinas.componentes.ComponenteLutador;
+import pt.aepombal.tpi.ruinas.componentes.ComportamentoOponente;
 import pt.aepombal.tpi.ruinas.modelo.AcaoCombate;
+import pt.aepombal.tpi.ruinas.modelo.Arena;
 import pt.aepombal.tpi.ruinas.modelo.Caixa;
 import pt.aepombal.tpi.ruinas.modelo.CaixaFrame;
-import pt.aepombal.tpi.ruinas.modelo.DefinicaoAnimacao;
 import pt.aepombal.tpi.ruinas.modelo.Dificuldade;
 import pt.aepombal.tpi.ruinas.modelo.LadoLutador;
 import pt.aepombal.tpi.ruinas.modelo.Pontuacao;
@@ -43,67 +46,105 @@ import static com.almasb.fxgl.dsl.FXGL.spawn;
 /** Coordena uma ronda, as hitboxes, a dificuldade e a persistência de recordes. */
 public final class GestorCombate {
 
-    private final Map<AcaoCombate, DefinicaoAnimacao> animacoes;
     private final Map<LadoLutador, ComponenteLutador> lutadores = new EnumMap<>(LadoLutador.class);
     private final RepositorioRecordes recordes;
     private final ProgressoCombate progresso;
+    private final Arena arena;
     private final boolean doisJogadores;
     private final Group camadaDepuracao = new Group();
+    private final EnumMap<LadoLutador, Combo> combos = new EnumMap<>(LadoLutador.class);
+    private ObservableBooleanValue efeitosVisuais;
+    private EfeitosCombate efeitos;
     private boolean rondaTerminada;
     private boolean mostrarCaixas;
+    private ComportamentoOponente oponenteAutomatico;
+    private AvisoArena avisoArena;
     private final RelogioCombate relogio = new RelogioCombate();
 
-    /** Primeiro avança ambos, depois captura os contactos antes de aplicar qualquer reação. */
     public void atualizar(double segundos) {
-        relogio.atualizar(segundos, () -> {
-            lutadores.values().forEach(l -> l.atualizarPasso(RelogioCombate.PASSO));
-            List<Contacto> contactos = new ArrayList<>();
-            if (!rondaTerminada) {
-                for (var atacante : lutadores.values()) {
-                    var alvo = oponenteDe(atacante);
-                    if (alvo == null || !atacante.passoAtivo()
-                            || !atacante.acao().eAtaque() || alvo.vida() == 0) continue;
-                    var golpe = encontrarContacto(atacante, alvo);
-                    if (golpe != null) {
-                        boolean bloqueado = alvo.bloqueia(atacante.acao());
-                        contactos.add(new Contacto(atacante, alvo, golpe, bloqueado,
-                                alvo.tipoAcertoRecebido(bloqueado), atacante.framesRecuperacaoRestantes()));
-                    }
-                }
-                // Registar antes de receber impacto: um trade pode interromper os dois golpes.
-                contactos.forEach(c -> c.atacante().registarAcerto(c.golpe()));
-                contactos.forEach(this::resolverContacto);
-                var jogador = lutadores.get(LadoLutador.JOGADOR);
-                if (jogador != null) processarEmpurrao(jogador);
-                if (lutadores.size() == 2 && lutadores.values().stream().allMatch(l -> l.vida() == 0)) {
-                    terminarEmpate();
-                } else {
-                    lutadores.values().stream().filter(l -> l.vida() == 0).findFirst()
-                            .ifPresent(this::lutadorDerrotado);
-                }
+        relogio.atualizar(segundos, this::passoCombate);
+        atualizarDepuracao();
+        if (efeitos != null) efeitos.desenhar();
+    }
+
+    public void atualizarAte(long agora) {
+        relogio.atualizarAte(agora, this::passoCombate);
+        double progresso = mostrarCaixas ? 1 : relogio.progressoEntrePassos();
+        lutadores.values().forEach(lutador -> lutador.apresentarPosicao(progresso));
+        atualizarDepuracao();
+        if (efeitos != null) efeitos.desenhar();
+    }
+
+    public void reiniciarRelogio() {
+        relogio.reiniciar();
+        lutadores.values().forEach(ComponenteLutador::sincronizarPosicao);
+    }
+
+    /** Captura ambos os contactos antes de aplicar qualquer reação. */
+    private void passoCombate() {
+        if (efeitos != null) efeitos.passo();
+        atualizarCombos();
+        if (oponenteAutomatico != null && !rondaTerminada) oponenteAutomatico.atualizarPasso();
+        lutadores.values().forEach(l -> l.atualizarPasso(RelogioCombate.PASSO));
+        List<Contacto> contactos = new ArrayList<>();
+        if (!rondaTerminada) {
+            for (var atacante : lutadores.values()) {
+                var alvo = oponenteDe(atacante);
+                if (alvo == null || !atacante.passoAtivo()
+                        || !atacante.acao().eAtaque() || alvo.vida() == 0) continue;
+                var contacto = encontrarContacto(atacante, alvo);
+                if (contacto != null) contactos.add(contacto);
             }
-            lutadores.values().forEach(l -> l.terminarPasso(RelogioCombate.PASSO));
-            atualizarDepuracao();
-        });
+            // Registar antes de receber impacto: um trade pode interromper os dois golpes.
+            contactos.forEach(c -> c.atacante().registarAcerto(c.golpe(), c.bloqueado()));
+            contactos.forEach(this::resolverContacto);
+            var jogador = lutadores.get(LadoLutador.JOGADOR);
+            if (jogador != null) processarEmpurrao(jogador);
+            if (lutadores.size() == 2 && lutadores.values().stream().allMatch(l -> l.vida() == 0)) {
+                terminarEmpate();
+            } else {
+                lutadores.values().stream().filter(l -> l.vida() == 0).findFirst()
+                        .ifPresent(this::lutadorDerrotado);
+            }
+        }
+        lutadores.values().forEach(ComponenteLutador::terminarPasso);
     }
 
     private record Contacto(ComponenteLutador atacante, ComponenteLutador alvo,
-                            CaixaFrame golpe, boolean bloqueado, TipoAcerto tipo, int recuperacao) { }
+                            CaixaFrame golpe, Point2D ponto, boolean bloqueado, TipoAcerto tipo,
+                            int recuperacao, boolean continuaCombo, int forca) { }
 
-    public GestorCombate(Map<AcaoCombate, DefinicaoAnimacao> animacoes, Path ficheiroRecordes,
+    private record Combo(int golpes, int dano, int ticksVisivel) { }
+
+    public GestorCombate(Path ficheiroRecordes,
                          ProgressoCombate progresso) {
-        this(animacoes, ficheiroRecordes, progresso, false);
+        this(ficheiroRecordes, progresso, false);
     }
 
-    public GestorCombate(Map<AcaoCombate, DefinicaoAnimacao> animacoes, Path ficheiroRecordes,
+    public GestorCombate(Path ficheiroRecordes,
                          ProgressoCombate progresso, boolean doisJogadores) {
-        this.animacoes = animacoes;
+        this(ficheiroRecordes, progresso, doisJogadores, Arena.OFICINA);
+    }
+
+    public GestorCombate(Path ficheiroRecordes,
+                         ProgressoCombate progresso, boolean doisJogadores, Arena arena) {
         this.recordes = new RepositorioRecordes(ficheiroRecordes);
         this.progresso = progresso;
         this.doisJogadores = doisJogadores;
+        this.arena = arena;
     }
 
     public boolean doisJogadores() { return doisJogadores; }
+    public Arena arena() { return arena; }
+    public AvisoArena avisoArena() { return avisoArena; }
+
+    public void efeitosVisuais(ObservableBooleanValue ativos) { efeitosVisuais = ativos; }
+
+    public record AvisoArena(String titulo, String detalhe, boolean destaque) { }
+
+    public void registarOponenteAutomatico(ComportamentoOponente comportamento) {
+        oponenteAutomatico = comportamento;
+    }
 
     public void trocarPersonagem(LadoLutador lado, Personagem personagem) {
         var lutador = lutadores.get(lado);
@@ -112,10 +153,13 @@ public final class GestorCombate {
 
     /** Cria o chão e os dois lutadores da primeira ronda. */
     public void criarMundo() {
-        set("dificuldade", doisJogadores ? "VERSUS LOCAL" : progresso.dificuldade().nome().toUpperCase());
+        set("dificuldade", doisJogadores ? "VERSUS LOCAL" : "NÍVEL " + progresso.dificuldade().nivel());
         spawn("arena", 0, 0);
         criarLutador(LadoLutador.JOGADOR, 150);
         criarLutador(LadoLutador.OPONENTE, 680);
+        efeitos = new EfeitosCombate(960, 560);
+        if (efeitosVisuais != null) efeitos.visibleProperty().bind(efeitosVisuais);
+        addUINode(efeitos);
         camadaDepuracao.setMouseTransparent(true);
         addUINode(camadaDepuracao);
     }
@@ -126,6 +170,12 @@ public final class GestorCombate {
         set(lado.variavelVida(), lutador.vida());
         set(lado.variavelGuarda(), lutador.guarda());
         set(lado.variavelAcao(), rotuloAcao(lutador.acao()));
+    }
+
+    /** Esquece apenas a instância removida durante a limpeza da cena do FXGL. */
+    public void desregistar(LadoLutador lado, ComponenteLutador lutador) {
+        lutadores.remove(lado, lutador);
+        if (lado == LadoLutador.OPONENTE) oponenteAutomatico = null;
     }
 
     /** Move o jogador para a direita do ecrã, sem trocar os controlos. */
@@ -166,16 +216,9 @@ public final class GestorCombate {
                 ? null : lutadores.get(lado);
     }
 
-    public void moverHumano(LadoLutador lado, int direcao) {
+    public void direcaoHumano(LadoLutador lado, int direcao, boolean baixo) {
         var lutador = humano(lado);
-        if (lutador == null) return;
-        if (direcao == 0) lutador.parar();
-        else lutador.moverHorizontal(direcao);
-    }
-
-    public void baixoHumano(LadoLutador lado, boolean premido) {
-        var lutador = humano(lado);
-        if (lutador != null) lutador.definirBaixo(premido);
+        if (lutador != null) lutador.definirDirecao(direcao, baixo);
     }
 
     public void saltarHumano(LadoLutador lado, int direcao) {
@@ -202,7 +245,7 @@ public final class GestorCombate {
     /** Atualiza a camada de caixas de depuração para o frame que está ativo. */
     public void atualizarDepuracao() {
         if (!mostrarCaixas) {
-            camadaDepuracao.getChildren().clear();
+            if (!camadaDepuracao.getChildren().isEmpty()) camadaDepuracao.getChildren().clear();
             return;
         }
         camadaDepuracao.getChildren().setAll(criarRetangulosDepuracao());
@@ -219,9 +262,26 @@ public final class GestorCombate {
             return;
         }
         ComponenteLutador alvo = lutadores.get(LadoLutador.OPONENTE);
-        if (alvo != null && caixasSobrepoem(origem.caixasNoMundo(TipoCaixa.PUSH), alvo.caixasNoMundo(TipoCaixa.PUSH))) {
-            separar(origem, alvo);
+        if (alvo == null) return;
+        var esquerda = origem.getEntity().getX() <= alvo.getEntity().getX() ? origem : alvo;
+        var direita = esquerda == origem ? alvo : origem;
+        double sobreposicao = 0;
+        var caixasDireita = direita.caixasNoMundo(TipoCaixa.PUSH);
+        for (var e : esquerda.caixasNoMundo(TipoCaixa.PUSH)) {
+            for (var d : caixasDireita) {
+                if (e.caixa().interceta(d.caixa())) {
+                    sobreposicao = Math.max(sobreposicao, e.caixa().x() + e.caixa().largura() - d.caixa().x());
+                }
+            }
         }
+        if (sobreposicao <= 0) return;
+        double xEsquerda = esquerda.getEntity().getX();
+        double xDireita = direita.getEntity().getX();
+        esquerda.empurrar(-sobreposicao / 2);
+        double falta = sobreposicao - (xEsquerda - esquerda.getEntity().getX());
+        direita.empurrar(falta);
+        // Junto à parede, o lutador livre absorve a distância que falta.
+        esquerda.empurrar(-Math.max(0, falta - (direita.getEntity().getX() - xDireita)));
     }
 
     /** Atualiza a variável usada pelo marcador de vida. */
@@ -271,8 +331,8 @@ public final class GestorCombate {
             case ANTI_AIR_MP -> "ANTI-AIR EM PÉ";
             case ANTI_AIR_CROUCH_MP -> "ANTI-AIR AGACHADO";
             case COLLARBONE_BREAKER -> "COLLARBONE BREAKER";
-            case SOLAR_PLEXUS -> "SOLAR PLEXUS STRIKE";
-            case SHORT_UPPERCUT -> "SHORT UPPERCUT";
+            case SOLAR_PLEXUS -> "PULSO";
+            case SHORT_UPPERCUT -> "UPPERCUT ASCENDENTE";
             case AXE_KICK -> "AXE KICK";
             case WHIRLWIND_KICK -> "WHIRLWIND KICK";
             case HIT -> "ATINGIDO";
@@ -289,6 +349,7 @@ public final class GestorCombate {
         }
         rondaTerminada = true;
         LadoLutador vencedor = derrotado.lado().adversario();
+        publicarAvisoArena("K.O.", nomeCurto(vencedor) + " VENCEU", true);
         if (!doisJogadores && vencedor == LadoLutador.JOGADOR) {
             inc("pontos", 100);
             progresso.registarVitoria();
@@ -297,8 +358,7 @@ public final class GestorCombate {
                 : "Venceu " + vencedor.name() + ". Pontos: " + comPontos();
         ComponenteLutador lutadorVencedor = lutadores.get(vencedor);
         lutadorVencedor.celebrarVitoria();
-        double duracao = animacoes.get(AcaoCombate.VICTORY).frames().stream()
-                .mapToInt(frame -> frame.duracaoFrames()).sum() / 60.0;
+        double duracao = lutadorVencedor.duracaoSegundos(AcaoCombate.VICTORY);
         PauseTransition espera = new PauseTransition(Duration.seconds(duracao + 0.5));
         espera.setOnFinished(evento -> mostrarFim(mensagem));
         espera.play();
@@ -306,6 +366,7 @@ public final class GestorCombate {
 
     private void terminarEmpate() {
         rondaTerminada = true;
+        publicarAvisoArena("DUPLO K.O.", "PARTIDA EMPATADA", true);
         PauseTransition espera = new PauseTransition(Duration.seconds(1));
         espera.setOnFinished(evento -> showMessage("DOUBLE K.O. — EMPATE",
                 () -> getGameController().startNewGame()));
@@ -328,23 +389,31 @@ public final class GestorCombate {
     }
 
     /** Devolve todas as definições de frames carregadas do ficheiro externo. */
-    public Map<AcaoCombate, DefinicaoAnimacao> animacoes() {
-        return animacoes;
-    }
-
     private void criarLutador(LadoLutador lado, double x) {
         spawn("lutador", new SpawnData(x, ComponenteLutador.CHAO_Y)
                 .put("lado", lado)
                 .put("gestor", this));
     }
 
-    private CaixaFrame encontrarContacto(ComponenteLutador atacante, ComponenteLutador alvo) {
+    private Contacto encontrarContacto(ComponenteLutador atacante, ComponenteLutador alvo) {
         List<CaixaFrame> zonasVulneraveis = alvo.caixasNoMundo(TipoCaixa.HURT);
-        return atacante.caixasNoMundo(TipoCaixa.HIT).stream()
-                .filter(atacante::podeAcertar)
-                .filter(golpe -> zonasVulneraveis.stream()
-                        .anyMatch(zona -> golpe.caixa().interceta(zona.caixa())))
-                .findFirst().orElse(null);
+        for (CaixaFrame golpe : atacante.caixasNoMundo(TipoCaixa.HIT)) {
+            if (!atacante.podeAcertar(golpe)) continue;
+            Caixa ataque = golpe.caixa();
+            for (CaixaFrame zona : zonasVulneraveis) {
+                Caixa defesa = zona.caixa();
+                if (!ataque.interceta(defesa)) continue;
+                double x = (Math.max(ataque.x(), defesa.x())
+                        + Math.min(ataque.x() + ataque.largura(), defesa.x() + defesa.largura())) / 2;
+                double y = (Math.max(ataque.y(), defesa.y())
+                        + Math.min(ataque.y() + ataque.altura(), defesa.y() + defesa.altura())) / 2;
+                boolean bloqueado = alvo.bloqueia(atacante.acao());
+                return new Contacto(atacante, alvo, golpe, new Point2D(x, y), bloqueado,
+                        alvo.tipoAcertoRecebido(bloqueado), atacante.framesRecuperacaoAposContacto(bloqueado),
+                        alvo.estaEmHitstun(), atacante.acao().nivelForca());
+            }
+        }
+        return null;
     }
 
     /** Resolve apenas o primeiro contacto válido de cada ataque. */
@@ -352,34 +421,78 @@ public final class GestorCombate {
         var atacante = contacto.atacante();
         var alvo = contacto.alvo();
         ResultadoImpacto resultado = alvo.receberImpacto(contacto.golpe(), contacto.bloqueado(), contacto.tipo());
-        ReacaoContacto reacao = ReacaoContacto.calcular(resultado.bloqueado(),
+        ReacaoContacto reacao = ReacaoContacto.calcular(resultado.bloqueado(), contacto.golpe().dano(),
                 atacante.getEntity().getX(), alvo.getEntity().getX());
         List.of(atacante, alvo).forEach(lutador -> lutador.aplicarHitstop(reacao.pausaFrames()));
         alvo.aplicarRecuo(reacao.velocidadeRecuo(), reacao.recuoFrames());
 
+        registarCombo(atacante.lado(), contacto.continuaCombo(), resultado.danoAplicado());
+        if (efeitos != null) {
+            efeitos.impacto(contacto.ponto(), reacao.velocidadeRecuo() > 0 ? 1 : -1, contacto.forca(), resultado);
+            SomCombate.impacto(contacto.forca(), resultado);
+        }
         mostrarFrameAdvantage(atacante, resultado, contacto.recuperacao());
+        mostrarImpactoNaArena(atacante.lado(), resultado);
         if (!doisJogadores && atacante.lado() == LadoLutador.JOGADOR) {
             inc("pontos", resultado.bloqueado() ? 5 : resultado.danoAplicado());
         }
     }
 
-    private boolean caixasSobrepoem(List<CaixaFrame> primeiras, List<CaixaFrame> segundas) {
-        return primeiras.stream().anyMatch(primeira -> segundas.stream()
-                .anyMatch(segunda -> primeira.caixa().interceta(segunda.caixa())));
+    private void registarCombo(LadoLutador lado, boolean continua, int dano) {
+        Combo anterior = continua ? combos.get(lado) : null;
+        if (dano == 0) {
+            if (combos.remove(lado) != null) set(variavelCombo(lado), "");
+            return;
+        }
+        Combo atual = anterior == null ? new Combo(1, dano, 54)
+                : new Combo(anterior.golpes() + 1, anterior.dano() + dano, 54);
+        combos.put(lado, atual);
+        set(variavelCombo(lado), atual.golpes() >= 2
+                ? "%d ACERTOS   /   %d DE DANO".formatted(atual.golpes(), atual.dano()) : "");
     }
 
-    private void separar(ComponenteLutador jogador, ComponenteLutador oponente) {
-        double centroJogador = jogador.getEntity().getX() + ComponenteLutador.LARGURA / 2;
-        double centroOponente = oponente.getEntity().getX() + ComponenteLutador.LARGURA / 2;
-        double sentido = centroJogador < centroOponente ? -1 : 1;
-        jogador.empurrar(2 * sentido);
-        oponente.empurrar(-2 * sentido);
+    private void atualizarCombos() {
+        for (var entrada : combos.entrySet()) {
+            Combo combo = entrada.getValue();
+            if (combo.ticksVisivel() == 0) continue;
+            entrada.setValue(new Combo(combo.golpes(), combo.dano(), combo.ticksVisivel() - 1));
+            if (combo.ticksVisivel() == 1) set(variavelCombo(entrada.getKey()), "");
+        }
+    }
+
+    private static String variavelCombo(LadoLutador lado) {
+        return lado == LadoLutador.JOGADOR ? "comboJogador" : "comboOponente";
+    }
+
+    private void mostrarImpactoNaArena(LadoLutador lado, ResultadoImpacto resultado) {
+        if (arena != Arena.ATRIO) return;
+        if (resultado.quebraGuarda()) {
+            publicarAvisoArena("GUARDA QUEBRADA", nomeCurto(lado) + " ABRIU A DEFESA", true);
+        } else if (resultado.bloqueado()) {
+            publicarAvisoArena("BLOQUEIO", nomeCurto(lado.adversario()) + " DEFENDEU", false);
+        } else {
+            String titulo = switch (resultado.tipoAcerto()) {
+                case NORMAL -> "ACERTO";
+                case COUNTER_HIT -> "CONTRA-ATAQUE";
+                case PUNISH_COUNTER, WHIFF_PUNISH -> "PUNIÇÃO";
+            };
+            publicarAvisoArena(titulo, "%s  ·  %d DE DANO".formatted(nomeCurto(lado), resultado.danoAplicado()),
+                    resultado.tipoAcerto() != TipoAcerto.NORMAL);
+        }
+    }
+
+    private void publicarAvisoArena(String titulo, String detalhe, boolean destaque) {
+        if (arena == Arena.ATRIO) avisoArena = new AvisoArena(titulo, detalhe, destaque);
+    }
+
+    private String nomeCurto(LadoLutador lado) {
+        return lado == LadoLutador.JOGADOR ? "P1" : doisJogadores ? "P2" : "CPU";
     }
 
     private void mostrarFrameAdvantage(ComponenteLutador atacante, ResultadoImpacto impacto, int recuperacao) {
         int vantagem = impacto.stunFrames() - recuperacao;
         String sinal = vantagem >= 0 ? "+" : "";
-        String origem = atacante.lado() == LadoLutador.JOGADOR ? "P1" : doisJogadores ? "P2" : "CPU";
+        String origem = nomeCurto(atacante.lado());
         String resultado = impacto.quebraGuarda()
                 ? "GUARD BREAK"
                 : impacto.bloqueado() ? "ON BLOCK" : "ON HIT";

@@ -7,16 +7,31 @@ import javax.imageio.ImageIO;
 public final class AnimacoesTeste {
     public static void main(String[] args) throws Exception {
         var animacoes = new RepositorioFrames().carregar(Path.of("dados", "frames.csv"));
-        for (var acao : AcaoCombate.values()) {
-            var animacao = animacoes.get(acao);
-            verificar(animacao != null, "Falta ação: " + acao);
-            for (int i = 0; i < animacao.frames().size(); i++) {
-                try (var ficheiro = AnimacoesTeste.class.getResourceAsStream(acao.caminhoFrame(i + 1))) {
-                    verificar(ficheiro != null, "Falta PNG: " + acao + " / " + (i + 1));
-                    var imagem = ImageIO.read(ficheiro);
-                    verificar(imagem != null && imagem.getWidth() == 128 && imagem.getHeight() == 112,
-                            "Dimensões inválidas: " + acao);
-                    verificar(imagem.getColorModel().hasAlpha(), "Falta transparência: " + acao);
+        for (var personagem : Personagem.values()) {
+            var poses = RepositorioFrames.poses(personagem);
+            for (var acao : AcaoCombate.values()) {
+                var sequencia = poses.get(acao);
+                int quantidade = sequencia.frames().size();
+                for (int i = 0; i < quantidade; i++) {
+                    String caminho = personagem.caminhoPose(acao, i);
+                    try (var ficheiro = AnimacoesTeste.class.getResourceAsStream(caminho)) {
+                        verificar(ficheiro != null, "Falta PNG: " + caminho);
+                        var imagem = ImageIO.read(ficheiro);
+                        verificar(imagem != null && imagem.getWidth() == 512 && imagem.getHeight() == 448,
+                                "Dimensões inválidas: " + caminho);
+                        verificar(imagem.getColorModel().hasAlpha(), "Falta transparência: " + caminho);
+                    }
+                    var pose = sequencia.frame(i);
+                    verificar(!pose.caixasDoTipo(TipoCaixa.HURT).isEmpty() &&
+                            !pose.caixasDoTipo(TipoCaixa.PUSH).isEmpty(), "Pose sem caixas de corpo: " + caminho);
+                }
+                verificar(AnimacoesTeste.class.getResource(personagem.caminhoPose(acao, quantidade)) == null,
+                        "Pose sem dados de combate: " + personagem + "/" + acao);
+                if (acao.eAtaque()) {
+                    verificar(sequencia.frames().stream().anyMatch(FrameCombate::temHitbox),
+                            "Ataque sem contacto: " + personagem + "/" + acao);
+                    verificar(!sequencia.frame(0).temHitbox() && !sequencia.frame(quantidade - 1).temHitbox(),
+                            "Falta preparação ou recuperação: " + personagem + "/" + acao);
                 }
             }
         }
@@ -32,10 +47,10 @@ public final class AnimacoesTeste {
         }
         verificar(animacoes.get(AcaoCombate.HP).frames().size() == 14, "HP alterado");
         verificar(animacoes.get(AcaoCombate.HK).frames().size() == 12, "HK alterado");
-        verificar(AcaoCombate.MP.selecionarAtaque(true, true) == AcaoCombate.ANTI_AIR_CROUCH_MP,
-                "Baixo + trás + MP deve selecionar anti-air agachado");
-        verificar(AcaoCombate.MP.selecionarAtaque(false, true) == AcaoCombate.ANTI_AIR_MP,
-                "Trás + MP deve selecionar anti-air em pé");
+        verificar(AcaoCombate.MP.selecionarAtaque(true, -1) == AcaoCombate.CROUCH_MP,
+                "Baixo + trás + MP deve selecionar o golpe agachado");
+        verificar(AcaoCombate.MP.selecionarAtaque(false, -1) == AcaoCombate.MP,
+                "Trás + MP deve manter o golpe em pé");
         verificar(AcaoCombate.MP.selecionarAtaque(true, false) == AcaoCombate.CROUCH_MP,
                 "Baixo + MP sem trás deve manter o golpe normal");
         verificar(AcaoCombate.MP.selecionarAtaque(false, false) == AcaoCombate.MP,
@@ -63,12 +78,13 @@ public final class AnimacoesTeste {
             if (!acao.eAtaque()) continue;
             int danoEsperado = switch (acao) {
                 case LP, LK, CROUCH_LP, AIR_LP, AIR_LK -> 300;
-                case MP, CROUCH_MP, ANTI_AIR_MP, ANTI_AIR_CROUCH_MP -> 600;
+                case MP, CROUCH_MP, ANTI_AIR_MP, ANTI_AIR_CROUCH_MP, COLLARBONE_BREAKER -> 600;
                 case MK, AIR_MP -> 700;
-                case HP, CROUCH_HP, AIR_HP, AIR_HK -> 800;
+                case HP, CROUCH_HP, AIR_HP, AIR_HK, SOLAR_PLEXUS, SHORT_UPPERCUT, WHIRLWIND_KICK -> 800;
                 case HK, CROUCH_HK -> 900;
                 case CROUCH_LK -> 200;
                 case CROUCH_MK, AIR_MK -> 500;
+                case AXE_KICK -> 400;
                 default -> throw new AssertionError("Ataque inválido: " + acao);
             };
             var hitboxes = animacoes.get(acao).frames().stream()

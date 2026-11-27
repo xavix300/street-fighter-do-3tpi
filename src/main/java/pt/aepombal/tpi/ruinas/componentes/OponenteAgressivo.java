@@ -2,27 +2,20 @@ package pt.aepombal.tpi.ruinas.componentes;
 
 import pt.aepombal.tpi.ruinas.logica.GestorCombate;
 import pt.aepombal.tpi.ruinas.modelo.AcaoCombate;
+import pt.aepombal.tpi.ruinas.modelo.Dificuldade;
 
-// [IA] IA que encurta a distância e privilegia golpes fortes.
 /** IA que avança constantemente e prefere ataques pesados. */
 public final class OponenteAgressivo extends ComportamentoOponente {
 
-    public OponenteAgressivo(GestorCombate gestor) {
-        super(gestor);
+    public OponenteAgressivo(GestorCombate gestor, Dificuldade dificuldade) {
+        super(gestor, dificuldade);
     }
 
     @Override
-    protected void decidir() {
-        if (gestor.distanciaAteJogador(lutador()) > 95) {
+    protected void decidir(ComponenteLutador alvo) {
+        if (!atacarAoAlcance(alvo, AcaoCombate.HP, AcaoCombate.HK, AcaoCombate.MP, AcaoCombate.MK,
+                AcaoCombate.SOLAR_PLEXUS, AcaoCombate.CROUCH_MK)) {
             lutador().moverParaFrente();
-        } else {
-            atacarVariado(AcaoCombate.LP, AcaoCombate.MP, AcaoCombate.HP,
-                    AcaoCombate.LK, AcaoCombate.MK, AcaoCombate.HK);
         }
-    }
-
-    @Override
-    protected double intervaloDecisao() {
-        return 0.55;
     }
 }

@@ -25,8 +25,13 @@ public final class PackSegundoLutadorTeste {
                 Properties properties = new Properties();
                 properties.load(stream);
                 int count = Integer.parseInt(properties.getProperty("poses"));
+                var timeline = RepositorioFrames.poses(Personagem.LUTADOR_02).get(action);
+                check(timeline.frames().size() == count, "Falta uma pose de combate: " + action);
                 if (action.eAtaque()) {
                     attacks++;
+                    check(!timeline.frame(0).temHitbox() && !timeline.frame(count - 1).temHitbox()
+                            && timeline.frames().stream().anyMatch(FrameCombate::temHitbox),
+                            "Ataque sem preparação, contacto ou recuperação: " + action);
                     check(count == 30, "Cada ataque deve ter 30 poses: " + action);
                     var plan = new PlanoVisualAtaque(
                             Integer.parseInt(properties.getProperty("preparacao")),
@@ -39,6 +44,17 @@ public final class PackSegundoLutadorTeste {
                             folder + action.pastaAssets() + "_%03d.png".formatted(i))) {
                         check(png != null, "Falta pose " + action + "/" + i);
                         var image = ImageIO.read(png);
+                        for (var golpe : timeline.frame(i - 1).caixasDoTipo(TipoCaixa.HIT)) {
+                            var caixa = golpe.caixa();
+                            int x0 = (int) ((caixa.x() + 32) * 4), y0 = (int) caixa.y() * 4;
+                            int pixels = 0;
+                            for (int y = y0; y < y0 + caixa.altura() * 4; y++) {
+                                for (int x = x0; x < x0 + caixa.largura() * 4; x++) {
+                                    if ((image.getRGB(x,y) >>> 24) >= 100) pixels++;
+                                }
+                            }
+                            check(pixels > 32, "Zona de contacto fora da silhueta: " + action + "/" + i);
+                        }
                         int altura = verificarSilhueta(image, action + "/" + i);
                         if (action.eAtaque() && action.eAgachado() && (i == 1 || i == count)) {
                             check(altura <= alturaEmPe * 0.85, "O ataque tem de começar e terminar agachado: " + action);

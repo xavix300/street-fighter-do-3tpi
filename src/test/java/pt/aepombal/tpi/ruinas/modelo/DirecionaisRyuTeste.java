@@ -59,6 +59,24 @@ public final class DirecionaisRyuTeste {
             for (int f = 0; f < fps; f++) relogio.atualizar(1.0 / fps, () -> ticks[0]++);
             verificar(ticks[0] == 60, "60 passos por segundo a " + fps + " FPS");
         }
+        var relogio = new RelogioCombate();
+        int[] ticks = {0};
+        Runnable passo = () -> ticks[0]++;
+        long instante = 0;
+        relogio.atualizarAte(instante, passo);
+        for (int i = 0; i < 20; i++) {
+            for (int ms : new int[]{6, 13, 8, 23}) {
+                instante += ms * 1_000_000L;
+                relogio.atualizarAte(instante, passo);
+            }
+        }
+        verificar(ticks[0] == 60, "Intervalos de desenho desiguais mantêm 60 passos por segundo");
+        relogio.atualizarAte(instante += 500_000_000, passo);
+        verificar(ticks[0] == 66, "Um bloqueio longo não deve reproduzir 30 passos de uma vez");
+        relogio.reiniciar();
+        relogio.atualizarAte(instante += 5_000_000_000L, passo);
+        relogio.atualizarAte(instante + 17_000_000L, passo);
+        verificar(ticks[0] == 67, "Retomar depois de pausa não reproduz o intervalo em pausa");
         System.out.println("Ryu: cinco direcionais, multi-hit, prejump, movimento e relógio: OK");
     }
 

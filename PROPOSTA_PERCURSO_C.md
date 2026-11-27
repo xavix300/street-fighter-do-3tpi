@@ -24,7 +24,7 @@ Pretendemos desenvolver um jogo de luta 2D local em Java com FXGL. O jogador com
 | R6 | `DadosCombateException` e `RecordesException` para dados inválidos. |
 | R7 | Top 10 persistente em `dados/recordes.csv`, codificação UTF-8. |
 | R8 | Fim de ronda mostra vencedor, grava pontuação e reinicia o jogo. |
-| R9 | A dificuldade progride de IA equilibrada para agressiva e defensiva após vitórias. |
+| R9 | A dificuldade progride após vitórias, do nível inicial escolhido no menu até ao nível 8. |
 
 ## Nível 2 previsto
 

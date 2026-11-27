@@ -38,7 +38,11 @@ public final class ServicoControlos extends EngineService {
     public void onUpdate(double tpf) {
         Scene cena = FXGL.getSceneService().getCurrentScene();
         if (cena != cenaAnterior) {
-            if (StreetFrameApp.instancia() != null) StreetFrameApp.instancia().limparTeclado();
+            var jogo = StreetFrameApp.instancia();
+            if (jogo != null) {
+                jogo.limparTeclado();
+                if (cena instanceof MenuPrincipal) jogo.pararMusica();
+            }
             cenaAnterior = cena;
             direcaoAnterior = 0;
             espera = .35;

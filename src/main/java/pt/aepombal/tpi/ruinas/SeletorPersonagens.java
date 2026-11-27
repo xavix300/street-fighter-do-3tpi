@@ -14,25 +14,29 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import pt.aepombal.tpi.ruinas.modelo.Personagem;
+import pt.aepombal.tpi.ruinas.modelo.AcaoCombate;
+import pt.aepombal.tpi.ruinas.modelo.RepositorioFrames;
+import pt.aepombal.tpi.ruinas.componentes.VistaLutador;
 
-import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /** Escolha independente por jogador, com idle animado e indicação de imagens provisórias. */
 final class SeletorPersonagens extends VBox {
-    private final List<List<Image>> poses = List.of(
-            carregar(Personagem.LUTADOR_01),
-            carregar(Personagem.LUTADOR_02));
-    private final ImageView[] imagens = {new ImageView(), new ImageView()};
-    private final Button[] cartoes = new Button[2];
+    private final Personagem[] elenco = Personagem.values();
+    private final List<List<Image>> poses = Arrays.stream(elenco)
+            .map(SeletorPersonagens::carregar).toList();
+    private final ImageView[] imagens = new ImageView[elenco.length];
+    private final Button[] cartoes = new Button[elenco.length];
     private final Button[] jogadores = new Button[2];
     private final ConfiguracaoPartida config;
     private final Runnable aoAlterar;
     private final Label detalhe = new Label();
     private final Timeline animacao = new Timeline(new KeyFrame(Duration.seconds(8.0 / 60),
             evento -> avancarPose()));
-    private int pose;
+    private final int[] posesVisiveis = new int[elenco.length];
     private int jogador;
 
     SeletorPersonagens() {
@@ -61,9 +65,11 @@ final class SeletorPersonagens extends VBox {
         }
         HBox lista = new HBox(18);
         lista.setAlignment(Pos.CENTER);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < elenco.length; i++) {
             final int indice = i;
-            ImageView imagem = imagens[i];
+            Personagem personagem = elenco[i];
+            ImageView imagem = new ImageView();
+            imagens[i] = imagem;
             imagem.setImage(poses.get(i).getFirst());
             imagem.setFitWidth(198);
             imagem.setFitHeight(173.25);
@@ -76,23 +82,23 @@ final class SeletorPersonagens extends VBox {
             palco.setMaxHeight(173.25);
             palco.setStyle("-fx-background-color: linear-gradient(to bottom, #122d47, #071321); "
                     + "-fx-background-radius: 5; -fx-border-color: #234762; -fx-border-radius: 5;");
-            Label nome = texto("LUTADOR " + String.format("%02d", i + 1), 18, "white");
-            Label estado = texto(i == 0 ? "ANIMAÇÕES EXISTENTES" : "ANIMAÇÕES PROVISÓRIAS",
-                    11, i == 0 ? "#7BE5C1" : "#FFB66D");
+            Label nome = texto(personagem.nome().toUpperCase(Locale.ROOT), 18, "white");
+            Label estado = texto(personagem == Personagem.SINTRA ? "ESTILO OFENSIVO"
+                    : personagem == Personagem.LUTADOR_01 ? "ANIMAÇÕES EXISTENTES" : "ANIMAÇÕES PRÓPRIAS",
+                    11, "#7BE5C1");
             VBox conteudo = new VBox(5, palco, nome, estado);
             conteudo.setAlignment(Pos.CENTER);
             conteudo.setMouseTransparent(true);
             Button cartao = new Button();
             cartao.setId("personagem-" + (i + 1));
-            cartao.setAccessibleText("Lutador " + (i + 1)
-                    + (i == 0 ? ", disponível" : ", disponível com animações de baixa resolução"));
+            cartao.setAccessibleText(personagem.nome());
             cartao.setGraphic(conteudo);
-            cartao.setMinSize(300, 244);
-            cartao.setPrefSize(350, 244);
+            cartao.setMinSize(220, 244);
+            cartao.setPrefSize(230, 244);
             cartao.setMaxSize(Double.MAX_VALUE, 244);
             HBox.setHgrow(cartao, Priority.ALWAYS);
             cartao.setOnAction(evento -> {
-                config.selecionarPersonagem(jogador, Personagem.values()[indice]);
+                config.selecionarPersonagem(jogador, elenco[indice]);
                 atualizarEscolhas();
                 aoAlterar.run();
             });
@@ -120,8 +126,11 @@ final class SeletorPersonagens extends VBox {
     }
 
     void avancarPose() {
-        pose = (pose + 1) % 12;
-        for (int i = 0; i < imagens.length; i++) imagens[i].setImage(poses.get(i).get(pose));
+        for (int i = 0; i < imagens.length; i++) {
+            List<Image> sequencia = poses.get(i);
+            posesVisiveis[i] = (posesVisiveis[i] + 1) % sequencia.size();
+            imagens[i].setImage(sequencia.get(posesVisiveis[i]));
+        }
     }
 
     boolean animacaoAtiva() {
@@ -146,9 +155,11 @@ final class SeletorPersonagens extends VBox {
                     + "; -fx-border-width: 2; -fx-background-radius: 7; -fx-border-radius: 7; "
                     + "-fx-padding: 10; -fx-cursor: hand;");
         }
-        detalhe.setText(indice == 0
-                ? "Lutador 01 · confirma para usar neste jogador."
-                : "Lutador 02 · 40 sequências próprias; pacote HD completo.");
+        detalhe.setText(switch (elenco[indice]) {
+            case LUTADOR_01 -> "Lutador 01 · fotografias do próprio lutador.";
+            case LUTADOR_02 -> "Lutador 02 · 40 sequências próprias com poses desenhadas.";
+            case SINTRA -> "Sintra · poses provisórias enquanto faltarem as gravações.";
+        });
     }
 
     private static Label texto(String valor, int tamanho, String cor) {
@@ -160,17 +171,8 @@ final class SeletorPersonagens extends VBox {
 
     private static List<Image> carregar(Personagem personagem) {
         List<Image> resultado = new ArrayList<>();
-        for (int i = 1; i <= 12; i++) {
-            String caminho = personagem.caminhoIdle(i);
-            try (var stream = SeletorPersonagens.class.getResourceAsStream(caminho)) {
-                if (stream == null) throw new IllegalStateException("Falta idle: " + caminho);
-                Image image = new Image(stream);
-                if (image.isError()) throw new IllegalStateException("PNG inválido: " + caminho);
-                resultado.add(image);
-            } catch (IOException e) {
-                throw new IllegalStateException("Não foi possível ler " + caminho, e);
-            }
-        }
+        int poses = RepositorioFrames.poses(personagem).get(AcaoCombate.IDLE).frames().size();
+        for (int i = 0; i < poses; i++) resultado.add(VistaLutador.imagem(personagem, AcaoCombate.IDLE, i));
         return List.copyOf(resultado);
     }
 }

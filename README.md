@@ -17,9 +17,70 @@ de movimento e combate, não apenas a inspiração visual. A implementação ain
    mvn clean compile exec:java
    ```
 
+   No Windows, também pode fazer duplo clique em `run.bat` na pasta do projeto.
+
 Não criar `module-info.java`: o projeto usa o classpath do FXGL 21.1.
 O jogo arranca em **ecrã inteiro**. Pode mudar para janela em Opções → Vídeo;
 `Esc` abre a pausa sem sair do ecrã inteiro.
+
+O seletor e o combate usam os PNG de `assets/textures/fighters/poses-diretas`
+nos recursos do jogo. Cada mudança visual seleciona uma imagem completa.
+Quando faltam capturas, o motor mantém a pose durante mais tempo.
+O Lutador 01 usa as fotografias de `assets/source_frames`. Em ações sem
+filmagem própria, reutiliza fotografias do mesmo lutador. Os recortes
+desenhados do Lutador 02 e as poses do Sintra são provisórios.
+
+## Validar e reprocessar sprites HD
+
+A partir da raiz do projeto, com as bibliotecas do pipeline já disponíveis:
+
+```powershell
+python -B tools/validate_sprites.py --reprocessar --modelo-pose "C:/caminho/pose_landmarker.task"
+```
+
+O comando reprocessa as fontes disponíveis, aplica o acabamento de
+`tools/sprite_spec.json` e valida o resultado. Trabalha numa pasta nova
+em `target/sprites-validacao/`, sem publicar o lote no jogo. O CSV
+`resultado.csv` tem PASS ou FAIL e os motivos por frame. `contact-sheet.html`
+mostra os dois lutadores com guias do pivô, baseline e altura de idle. Um
+lote com falhas gera os relatórios e termina com código 1.
+Ao reprocessar as fontes, o validador assinala também as mudanças de máscara
+que exigem rever as caixas herdadas do combate.
+
+Para reprocessar a partir de recortes HD anteriores ao acabamento, usa
+`--reprocessar --origem PASTA_HD` em vez de `--modelo-pose`. Para verificar
+os sprites que o jogo carrega, executa `python -B tools/validate_sprites.py`.
+A opção `--referencia PASTA_HD` nesta verificação compara cor e máscara
+com os recortes anteriores ao acabamento. Os packs devem conter o
+`combate.csv` para verificar a correspondência entre poses e imagens.
+
+A escala, o pivô e a orientação são verificados contra um `geometria.json`
+em cada pack HD. O ficheiro associa cada frame a um recorte RGBA registado
+no espaço da origem. O mesmo registo é usado em todas as poses da captura,
+incluindo as aéreas. O validador projeta a máscara no canvas final com o
+fator fixo da personagem e compara-a com o PNG. O campo `corte` deve ser
+confirmado ao inspecionar a origem. Um frame sem estes dados recebe
+`GEOMETRIA_SEM_ORIGEM`.
+
+```json
+{
+  "schema_version": 1,
+  "registos": {
+    "captura_idle": {
+      "canvas_origem": [464, 848],
+      "pivo_origem": [232, 803]
+    }
+  },
+  "frames": {
+    "idle/idle_001.png": {
+      "registo": "captura_idle",
+      "recorte": "_origem/idle_001.png",
+      "orientacao": "right",
+      "corte": false
+    }
+  }
+}
+```
 
 ## Personagens
 
@@ -37,6 +98,19 @@ Ver `output/fighter-02-lote-01/README.md`, `output/fighter-02-lote-02/README.md`
 e `output/fighter-02-pack/README.md`
 para as fontes, limitações e ordem de importação.
 As escolhas são mantidas durante a execução do jogo, não guardadas em disco.
+
+### Ligações entre ataques
+
+As poses intermédias ocupam dois ticks de preparação já existentes. As
+ligações são carregadas antes da ronda e usam a pose de saída, incluindo
+cancelamentos leves ou a pose de salto na entrada de um ataque aéreo.
+Para refazer as tiras após mudar a arte ou os tempos, gera um lote novo:
+
+```powershell
+python -B tools/preparar_transicoes_ataque.py target/transicoes
+```
+
+O jogo lê o lote em `assets/textures/fighters/transicoes` dentro dos recursos.
 
 ## Controlos
 
@@ -145,7 +219,10 @@ No versus, ambos controlam um lutador completo, sem IA. O HUD identifica P1/P2 e
 os controlos escolhidos. Os resultados locais não alteram a dificuldade nem os
 recordes do modo contra CPU. Depois do K.O., confirmar inicia uma nova partida
 com os mesmos controlos; a pausa permite regressar ao menu.
-O modo **1 JOGADOR** mantém teclado 1 + comando 1 contra a CPU.
+No modo **1 JOGADOR**, escolhe o nível inicial da CPU de **0 a 8** no menu
+**Jogar**. O nível atual aparece no HUD e sobe um ponto por vitória, até 8.
+Os níveis mais altos reagem mais depressa, punem falhas e antecipam saltos.
+Os controlos são teclado 1 + comando 1.
 
 ## Sistema de frames e caixas
 
@@ -170,9 +247,12 @@ o golpe conserva a trajetória e termina ao aterrar. Os ataques aéreos exigem
 defesa em pé. A animação do salto acompanha a trajetória física na subida,
 no topo e na queda, incluindo no regresso depois de um ataque no ar.
 
-`dados/frames.csv` define as caixas e os danos dos movimentos originais.
-`NormaisDirecionaisRyu` acrescenta os cinco direcionais, com caixas adaptadas dos
-movimentos existentes e dados próprios. Cada linha do CSV descreve **uma caixa de um frame visual**:
+As caixas e danos carregados pelo jogo estão nos `combate.csv` empacotados em
+`src/main/resources/assets/textures/fighters/<personagem>/`. `dados/frames.csv`
+é uma fonte separada lida explicitamente por ferramentas/testes; alterá-la, por
+si só, não muda os recursos que a partida carrega. `NormaisDirecionaisRyu`
+acrescenta os cinco direcionais, com caixas adaptadas dos movimentos existentes
+e dados próprios. Cada linha do CSV descreve **uma caixa de um frame visual**:
 
 ```text
 animation;frame;duration;kind;id;x;y;width;height;damage;hitStun;blockStun
@@ -199,7 +279,7 @@ oponente; `CPU -11 ON BLOCK` significa que a CPU fica vulnerável durante onze f
 O valor é calculado a partir do hit-stun/block-stun do CSV menos os frames de
 recuperação que ainda faltam na animação do ataque.
 
-As caixas atuais são uma base de jogo e devem ser afinadas com F3 depois de os sprites serem recortados para uma tela comum e com a mesma linha de chão. Alterar o CSV muda dano e caixas sem recompilar; os tempos de ataque vêm de `TemposRyu.java`.
+As caixas atuais são uma base de jogo e devem ser afinadas com F3 depois de os sprites serem recortados para uma tela comum e com a mesma linha de chão. Alterar o `combate.csv` do recurso usado muda dano e caixas sem recompilar; os tempos de ataque vêm de `TemposRyu.java`. `dados/golpes.csv` tem um parser, mas não é carregado pelo fluxo de jogo atual.
 
 ### Tempos dos ataques — Ryu de Street Fighter 6
 
@@ -279,6 +359,10 @@ Drive, throws ou scaling de combos. O startup, os frames ativos, a recuperação
 e as animações dos ataques não foram alongados.
 
 ## Estrutura principal
+
+Para uma explicação completa do fluxo de execução, das classes Java, dos dados,
+dos recursos, das ferramentas e dos testes, consulta o
+[Guia de leitura do código](docs/README.md).
 
 ```text
 src/main/java/pt/aepombal/tpi/ruinas/

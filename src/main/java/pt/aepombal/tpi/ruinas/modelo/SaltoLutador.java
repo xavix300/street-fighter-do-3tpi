@@ -26,7 +26,7 @@ public final class SaltoLutador {
         tempo += segundos;
         double progresso = progressoAereo();
         deslocamentoHorizontal = direcao * MovimentoRyu.DISTANCIA_SALTO * (progresso - anterior);
-        altura = -4 * MovimentoRyu.ALTURA_SALTO * progresso * (1 - progresso);
+        altura = alturaEm(progresso);
         if (progresso >= 1) {
             altura = 0;
             direcao = 0;
@@ -61,7 +61,24 @@ public final class SaltoLutador {
         deslocamentoHorizontal = 0;
     }
     public boolean noAr() { return !noChao && !aPreparar(); }
-    private double progressoAereo() {
+
+    /** Deslocamento a partir da posição atual, seguindo o salto já iniciado. */
+    public double deslocamentoHorizontalEm(int ticks) {
+        if (noChao) return 0;
+        return direcao * MovimentoRyu.DISTANCIA_SALTO * (progressoAereo(tempo + ticks / 60.0) - progressoAereo());
+    }
+
+    public double deslocamentoVerticalEm(int ticks) {
+        return noChao ? 0 : alturaEm(progressoAereo(tempo + ticks / 60.0)) - altura;
+    }
+
+    private double alturaEm(double progresso) {
+        return -4 * MovimentoRyu.ALTURA_SALTO * progresso * (1 - progresso);
+    }
+
+    private double progressoAereo() { return progressoAereo(tempo); }
+
+    private double progressoAereo(double tempo) {
         int frames = direcao == 0 ? MovimentoRyu.SALTO_NEUTRO : MovimentoRyu.SALTO_DIAGONAL;
         double decorrido = tempo * 60 - MovimentoRyu.PRE_SALTO;
         return decorrido >= frames - 1e-8 ? 1 : Math.clamp(decorrido / frames, 0, 1);

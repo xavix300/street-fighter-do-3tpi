@@ -1,4 +1,5 @@
 """Prepare source poses on a shared canvas before attack interpolation."""
+import argparse
 import json
 from pathlib import Path
 import shutil
@@ -61,10 +62,10 @@ def normalized_sheet(files, action):
         yield canvas
 
 
-def main():
+def main(recortes, master, packs):
     plans = json.loads((SOURCE/"planos-originais.json").read_text())
     for action, plan in plans.items():
-        originals = ROOT/"target/f2-recortes"/action
+        originals = recortes/action
         generated = (SOURCE/"sheets"/(action+".png")).exists()
         if not generated:
             originals = next((ROOT/"output").glob(f"fighter-02-lote-*/frames-hd/{action}"))
@@ -80,7 +81,7 @@ def main():
         if action == "low_block":
             # The original strip rises again. Hold the low guard on release of the attack.
             order = (1,2,3,4,5,6,7,8,7,5,7,6)
-        folder = MASTER/action
+        folder = master/action
         folder.mkdir(parents=True,exist_ok=True)
         for i, native in enumerate(order,1):
             name = f"{action}_{i:03}.png"
@@ -89,7 +90,7 @@ def main():
             else:
                 shutil.copyfile(files[native-1],folder/name)
             if action not in ATTACKS:
-                hd,sd = [PACKS/pack/action for pack in ("fighter_02_hd","fighter_02")]
+                hd,sd = [packs/pack/action for pack in ("fighter_02_hd","fighter_02")]
                 hd.mkdir(parents=True,exist_ok=True)
                 sd.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(folder/name,hd/name)
@@ -107,4 +108,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--recortes", type=Path, default=ROOT/"target/f2-recortes")
+    parser.add_argument("--poses", type=Path, default=MASTER)
+    parser.add_argument("--destino", type=Path, default=PACKS)
+    args = parser.parse_args()
+    main(args.recortes, args.poses, args.destino)

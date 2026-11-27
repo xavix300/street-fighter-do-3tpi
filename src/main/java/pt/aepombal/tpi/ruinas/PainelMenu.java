@@ -7,8 +7,11 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -16,6 +19,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import pt.aepombal.tpi.ruinas.modelo.Arena;
+import pt.aepombal.tpi.ruinas.modelo.Dificuldade;
+
+import java.io.IOException;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 
 /** Painéis do menu com a mesma paleta azul e navegação por teclado. */
 final class PainelMenu extends StackPane {
@@ -88,6 +97,43 @@ final class PainelMenu extends StackPane {
         Platform.runLater(seletor::focarPrimeiro);
     }
 
+    static void arenas(Pane destino) {
+        PainelMenu painel = new PainelMenu("ARENAS", () -> destino.requestFocus());
+        var config = ConfiguracaoPartida.ATUAL;
+        var selecao = new ToggleGroup();
+        HBox lista = new HBox(12);
+        lista.setAlignment(Pos.CENTER);
+        Label escolhida = label("Arena selecionada · " + config.arena().nome(), 14, "#D9F4FF");
+        for (Arena arena : Arena.values()) {
+            ToggleButton opcao = new ToggleButton(arena.nome(), VistaArena.criar(arena, 204, 119));
+            opcao.setContentDisplay(ContentDisplay.TOP);
+            opcao.setGraphicTextGap(8);
+            opcao.setToggleGroup(selecao);
+            opcao.setSelected(arena == config.arena());
+            opcao.selectedProperty().addListener((o, anterior, atual) -> pintarArena(opcao));
+            opcao.focusedProperty().addListener((o, anterior, atual) -> pintarArena(opcao));
+            opcao.setOnAction(e -> {
+                opcao.setSelected(true);
+                config.selecionarArena(arena);
+                escolhida.setText("Arena selecionada · " + arena.nome());
+            });
+            pintarArena(opcao);
+            lista.getChildren().add(opcao);
+        }
+        painel.corpo.getChildren().addAll(lista, escolhida);
+        destino.getChildren().add(painel);
+        ToggleButton atual = (ToggleButton) selecao.getSelectedToggle();
+        Platform.runLater(atual::requestFocus);
+    }
+
+    private static void pintarArena(ToggleButton opcao) {
+        String borda = opcao.isSelected() ? EstiloTpi.LARANJA : opcao.isFocused() ? "#BBDFFF" : "#356184";
+        String fundo = opcao.isSelected() ? "#233C55" : "#091C2E";
+        opcao.setStyle("-fx-padding: 9 10; -fx-cursor: hand; -fx-font-size: 15px; -fx-font-weight: bold; "
+                + "-fx-text-fill: white; -fx-background-radius: 5; -fx-border-radius: 5; -fx-border-width: 2; "
+                + "-fx-background-color: " + fundo + "; -fx-border-color: " + borda + ";");
+    }
+
     static void confirmar(Pane destino, String titulo, String mensagem, Runnable acao) {
         PainelMenu painel = new PainelMenu(titulo, () -> destino.requestFocus());
         painel.corpo.getChildren().addAll(label(mensagem, 17, "#D9F4FF"),
@@ -99,17 +145,29 @@ final class PainelMenu extends StackPane {
         PainelMenu painel = new PainelMenu("DEFINIÇÕES", () -> destino.requestFocus());
         HBox separadores = new HBox(10);
         VBox conteudo = new VBox(12);
+        Label estado = label("", 13, "#FFB66D");
+        estado.setId("estado-definicoes");
+        estado.visibleProperty().bind(estado.textProperty().isNotEmpty());
+        estado.managedProperty().bind(estado.visibleProperty());
+        Runnable guardar = () -> {
+            try {
+                DefinicoesJogo.ATUAIS.guardar();
+                estado.setText("");
+            } catch (IOException erro) {
+                estado.setText("Não foi possível guardar as definições para a próxima vez.");
+            }
+        };
         Button[] tabs = new Button[3];
         String[] nomes = {"CONTROLOS", "VÍDEO", "ÁUDIO"};
         for (int i = 0; i < tabs.length; i++) {
             final int indice = i;
-            tabs[i] = botao(nomes[i], () -> painel.selecionar(indice, tabs, conteudo));
+            tabs[i] = botao(nomes[i], () -> painel.selecionar(indice, tabs, conteudo, guardar));
             tabs[i].setPrefWidth(220);
             separadores.getChildren().add(tabs[i]);
         }
-        painel.corpo.getChildren().addAll(separadores, conteudo);
-        painel.selecionar(0, tabs, conteudo);
+        painel.corpo.getChildren().addAll(separadores, conteudo, estado);
         destino.getChildren().add(painel);
+        painel.selecionar(0, tabs, conteudo, guardar);
     }
 
     static void escolherPartida(Pane destino, Runnable iniciar) {
@@ -120,20 +178,40 @@ final class PainelMenu extends StackPane {
         cartao.setMaxSize(860, 520);
         ConfiguracaoPartida config = ConfiguracaoPartida.ATUAL;
         Button modo = botao("", () -> { });
+        modo.setId("modo-partida");
         Button p1 = botao("", () -> { });
         Button p2 = botao("", () -> { });
+        Slider nivel = new Slider(0, Dificuldade.NIVEL_8.nivel(), config.dificuldadeCpu().nivel());
+        nivel.setId("nivel-cpu");
+        nivel.setAccessibleText("Nível inicial da CPU");
+        nivel.setBlockIncrement(1);
+        nivel.setMajorTickUnit(1);
+        nivel.setMinorTickCount(0);
+        nivel.setSnapToTicks(true);
+        nivel.setShowTickMarks(true);
+        nivel.setPrefWidth(400);
+        nivel.valueProperty().addListener((o, anterior, atual) ->
+                config.selecionarNivelCpu((int) Math.round(atual.doubleValue())));
+        Label nivelTexto = label("", 16, "white");
+        nivelTexto.textProperty().bind(nivel.valueProperty().asString("NÍVEL %.0f / 8"));
+        HBox escolhaCpu = new HBox(18, nivelTexto, nivel);
+        escolhaCpu.setAlignment(Pos.CENTER_LEFT);
+        Label arena = label("Arena · " + config.arena().nome(), 14, "#D9F4FF");
         Label ajuda = label("", 13, "#9DC8EC");
         Runnable atualizar = () -> {
             modo.setText(config.versus() ? "MODO: 2 JOGADORES — VERSUS LOCAL" : "MODO: 1 JOGADOR — CONTRA CPU");
             p1.setText("P1: " + config.descricao(0));
             p2.setText("P2: " + (config.versus() ? config.descricao(1) : "CPU"));
             p1.setDisable(!config.versus());
-            p2.setDisable(!config.versus());
+            p2.setVisible(config.versus());
+            p2.setManaged(config.versus());
+            escolhaCpu.setVisible(!config.versus());
+            escolhaCpu.setManaged(!config.versus());
             ajuda.setText(config.versus()
                     ? "Seleciona cada linha para mudar a fonte. Teclado 2: setas, Num 789 / 456 e Num 0.\n"
                         + "Dois teclados usam teclas diferentes. Ativa Num Lock. Comandos: A/Cruz confirma, B/Círculo volta."
-                    : "WASD + UIO / JKL ou Comando 1. Start/Options abre a pausa.\n"
-                        + "Seleciona MODO para jogar contra outra pessoa.");
+                    : "Escolhe o nível inicial da CPU. A dificuldade sobe a cada vitória, até ao nível 8.\n"
+                        + "WASD + UIO / JKL ou Comando 1. Start/Options abre a pausa.");
         };
         modo.setOnAction(e -> { config.alternarModo(); atualizar.run(); });
         p1.setOnAction(e -> { config.seguinteFonte(0); atualizar.run(); });
@@ -162,13 +240,15 @@ final class PainelMenu extends StackPane {
             pintarBotao(botao);
         }
         painel.corpo.setSpacing(8);
-        painel.corpo.getChildren().addAll(modo, p1, p2, ajuda, jogar);
+        painel.corpo.getChildren().addAll(modo, p1, p2, escolhaCpu, arena, ajuda, jogar);
         atualizar.run();
         destino.getChildren().add(painel);
+        modo.requestFocus();
         Platform.runLater(modo::requestFocus);
     }
 
-    private void selecionar(int indice, Button[] tabs, VBox conteudo) {
+    private void selecionar(int indice, Button[] tabs, VBox conteudo, Runnable guardar) {
+        var definicoes = DefinicoesJogo.ATUAIS;
         for (int i = 0; i < tabs.length; i++) {
             tabs[i].setUserData(i == indice);
             pintarBotao(tabs[i]);
@@ -181,40 +261,66 @@ final class PainelMenu extends StackPane {
                         linha("W  /  S", "Saltar / agachar · S + recuar: defesa baixa"),
                         linha("U I O  /  J K L", "Socos / pontapés (leve, médio, forte)"),
                         linha("T  /  F3 ou H  /  ESC", "Provocação / caixas de combate / pausa"),
-                        label("Xbox: direcional · X/Y/RB socos · A/B/LB pontapés.", 12, "#9DC8EC"),
-                         label("PS5: direcional · Quadrado/Triângulo/R1 socos · Cruz/Círculo/L1 pontapés.", 12, "#9DC8EC"));
+                        label("P2 no teclado: setas, Num 7/8/9 e Num 4/5/6. Provocação: Num 0.", 12, "#9DC8EC"),
+                        label("Xbox: X/Y/RB e A/B/LB  ·  PS5: Quadrado/Triângulo/R1 e Cruz/Círculo/L1.", 12, "#9DC8EC"),
+                        opcao("Mostrar a ajuda dos controlos durante o combate", definicoes.ajudaDosControlos.get(),
+                                definicoes.ajudaDosControlos::set, guardar));
             }
             case 1 -> {
-                CheckBox ecra = new CheckBox("Ecrã inteiro");
-                ecra.setStyle("-fx-text-fill: white; -fx-font-size: 17px;");
-                if (getScene() != null && getScene().getWindow() instanceof Stage stage) {
-                    ecra.setSelected(stage.isFullScreen());
-                }
-                ecra.setOnAction(e -> {
-                    if (getScene().getWindow() instanceof Stage stage) stage.setFullScreen(ecra.isSelected());
-                });
-                conteudo.getChildren().addAll(label("MODO DE APRESENTAÇÃO", 12, "#8CCFFF"), ecra,
-                        linha("960 × 560", "Resolução base do jogo"),
-                        label("Em ecrã inteiro, o jogo adapta a imagem ao tamanho do ecrã.", 15, "#D9F4FF"));
+                Stage janela = getScene() != null && getScene().getWindow() instanceof Stage stage ? stage : null;
+                CheckBox ecra = opcao("Ecrã inteiro", definicoes.ecraInteiro, ativo -> {
+                    definicoes.ecraInteiro = ativo;
+                    if (janela != null) janela.setFullScreen(ativo);
+                }, guardar);
+                if (janela != null) ecra.setSelected(janela.isFullScreen());
+                conteudo.getChildren().addAll(ecra,
+                        opcao("Faíscas e efeitos de impacto", definicoes.efeitosVisuais.get(),
+                                definicoes.efeitosVisuais::set, guardar),
+                        opcao("Mostrar dados de combate (vantagem em frames)", definicoes.dadosDeCombate.get(),
+                                definicoes.dadosDeCombate::set, guardar));
             }
             case 2 -> {
                 var settings = FXGL.getSettings();
                 conteudo.getChildren().addAll(
-                        volume("Música", settings.getGlobalMusicVolume(), settings::setGlobalMusicVolume),
-                        volume("Efeitos sonoros", settings.getGlobalSoundVolume(), settings::setGlobalSoundVolume),
-                        label("As alterações são aplicadas imediatamente ao áudio do jogo.", 13, "#9DC8EC"));
+                        volume("Música de combate", definicoes.musica, valor -> {
+                            definicoes.musica = valor;
+                            settings.setGlobalMusicVolume(valor);
+                        }, guardar),
+                        volume("Efeitos sonoros", definicoes.som, valor -> {
+                            definicoes.som = valor;
+                            settings.setGlobalSoundVolume(valor);
+                        }, guardar),
+                        botao("TESTAR EFEITO", () -> FXGL.play("impacto-medio.wav")));
             }
             default -> throw new IllegalArgumentException("Separador desconhecido");
         }
     }
 
-    private static Node volume(String nome, double inicial, java.util.function.DoubleConsumer alterar) {
+    private static CheckBox opcao(String nome, boolean inicial, Consumer<Boolean> alterar, Runnable guardar) {
+        CheckBox caixa = new CheckBox(nome);
+        caixa.setStyle("-fx-text-fill: white; -fx-font-size: 15px; -fx-cursor: hand;");
+        caixa.setSelected(inicial);
+        caixa.setOnAction(e -> {
+            alterar.accept(caixa.isSelected());
+            guardar.run();
+        });
+        return caixa;
+    }
+
+    private static Node volume(String nome, double inicial, DoubleConsumer alterar, Runnable guardar) {
         Slider slider = new Slider(0, 1, inicial);
+        slider.setAccessibleText(nome);
         slider.setBlockIncrement(.05);
         slider.setPrefWidth(460);
         Label valor = label("", 15, "white");
         valor.textProperty().bind(slider.valueProperty().multiply(100).asString("%.0f %%"));
-        slider.valueProperty().addListener((o, antes, depois) -> alterar.accept(depois.doubleValue()));
+        slider.valueProperty().addListener((o, antes, depois) -> {
+            alterar.accept(depois.doubleValue());
+            if (!slider.isValueChanging()) guardar.run();
+        });
+        slider.valueChangingProperty().addListener((o, antes, aArrastar) -> {
+            if (!aArrastar) guardar.run();
+        });
         HBox barra = new HBox(18, slider, valor);
         barra.setAlignment(Pos.CENTER_LEFT);
         return new VBox(8, label(nome, 16, "#D9F4FF"), barra);

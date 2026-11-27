@@ -18,6 +18,16 @@ public record DefinicaoAnimacao(AcaoCombate acao, List<FrameCombate> frames) {
         return frames.get(indice);
     }
 
+    /** Mantém os limites de preparação e contacto ao adaptar a sequência visual. */
+    public PlanoVisualAtaque planoVisualAtaque(int quantidade) {
+        int primeiro = 0, fim = frames.size();
+        while (primeiro < fim && !frame(primeiro).temHitbox()) primeiro++;
+        while (fim > primeiro && !frame(fim - 1).temHitbox()) fim--;
+        int inicioVisual = primeiro * quantidade / frames.size();
+        int fimVisual = fim * quantidade / frames.size();
+        return new PlanoVisualAtaque(inicioVisual, fimVisual - inicioVisual, quantidade - fimVisual);
+    }
+
     /** Só existe recuperação depois da última hitbox, não nos intervalos entre hitboxes. */
     public FaseAtaque faseAtaque(int indice) {
         frame(indice);

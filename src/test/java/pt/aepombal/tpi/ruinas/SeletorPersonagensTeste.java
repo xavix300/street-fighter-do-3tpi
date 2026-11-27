@@ -41,6 +41,9 @@ public final class SeletorPersonagensTeste {
                 verificar(seletor != null && seletor.animacaoAtiva(), "Animação não arrancou");
                 Button primeiro = (Button) root.lookup("#personagem-1");
                 Button segundo = (Button) root.lookup("#personagem-2");
+                Button sintra = (Button) root.lookup("#personagem-3");
+                verificar(sintra != null && sintra.getAccessibleText().equals("Sintra"),
+                        "Sintra deve ter o seu cartão de seleção");
                 var idle1 = primeiro.lookupAll(".image-view").stream().map(ImageView.class::cast).findFirst().orElseThrow();
                 var idle2 = segundo.lookupAll(".image-view").stream().map(ImageView.class::cast).findFirst().orElseThrow();
                 Image antes1 = idle1.getImage(), antes2 = idle2.getImage();
@@ -66,6 +69,13 @@ public final class SeletorPersonagensTeste {
                 verificar(ConfiguracaoPartida.ATUAL.personagem(0) == Personagem.LUTADOR_02
                         && ConfiguracaoPartida.ATUAL.personagem(1) == Personagem.LUTADOR_01,
                         "A escolha de P2/CPU deve ser independente");
+                segundo.requestFocus();
+                NavegacaoMenu.tecla((PainelMenu) seletor.getParent().getParent().getParent(), KeyCode.RIGHT);
+                verificar(stage.getScene().getFocusOwner() == sintra, "Navegação para Sintra");
+                sintra.fire();
+                verificar(ConfiguracaoPartida.ATUAL.personagem(1) == Personagem.SINTRA
+                        && ConfiguracaoPartida.ATUAL.personagem(0) == Personagem.LUTADOR_02,
+                        "Sintra deve ser selecionável no segundo lado");
                 for (var node : root.lookupAll(".label")) {
                     Label label = (Label) node;
                     verificar(label.getHeight() + 1 >= label.prefHeight(label.getWidth()),
@@ -75,6 +85,8 @@ public final class SeletorPersonagensTeste {
                     var bounds = node.localToScene(node.getLayoutBounds());
                     verificar(bounds.getMinY() >= 0 && bounds.getMaxY() <= 560,
                             "Botão fora da janela: " + ((Button) node).getText());
+                    verificar(bounds.getMinX() >= 0 && bounds.getMaxX() <= 960,
+                            "Largura do botão fora da janela: " + ((Button) node).getText());
                 }
                 PainelMenu.fecharAtual(root);
                 verificar(!seletor.animacaoAtiva(), "A animação deve parar ao fechar");

@@ -3,12 +3,14 @@ package pt.aepombal.tpi.ruinas.logica;
 /** Parâmetros de feedback do protótipo, independentes das entidades e do motor gráfico. */
 public record ReacaoContacto(int pausaFrames, double velocidadeRecuo, int recuoFrames) {
 
-    /** Mantém a pausa comum e empurra o defensor para longe do atacante. */
-    public static ReacaoContacto calcular(boolean bloqueado, double atacanteX, double defensorX) {
+    /** A pausa é partilhada e varia com a força do golpe e com a guarda. */
+    public static ReacaoContacto calcular(boolean bloqueado, int dano, double atacanteX, double defensorX) {
+        int pausa = dano <= 350 ? 3 : dano < 750 ? 4 : 5;
+        if (bloqueado) pausa--;
         double velocidade = bloqueado ? 90.0 : 150.0;
         if (defensorX < atacanteX) {
             velocidade = -velocidade;
         }
-        return new ReacaoContacto(5, velocidade, 9);
+        return new ReacaoContacto(pausa, velocidade, 9);
     }
 }

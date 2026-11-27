@@ -2,23 +2,26 @@ package pt.aepombal.tpi.ruinas.modelo;
 
 /** Identidade visual independente do lado e das regras de combate. */
 public enum Personagem {
-    LUTADOR_01("Lutador 01", "/assets/textures/fighter/idle/", false),
-    LUTADOR_02("Lutador 02", "/assets/textures/fighters/fighter_02_hd/idle/", true);
+    LUTADOR_01("Lutador 01", "fighter_01_hd"),
+    LUTADOR_02("Lutador 02", "fighter_02_hd"),
+    SINTRA("Sintra", "sintra");
 
     private final String nome;
-    private final String pastaIdle;
-    private final boolean animacoesProvisorias;
+    private final String pack;
 
-    Personagem(String nome, String pastaIdle, boolean animacoesProvisorias) {
+    Personagem(String nome, String pack) {
         this.nome = nome;
-        this.pastaIdle = pastaIdle;
-        this.animacoesProvisorias = animacoesProvisorias;
+        this.pack = pack;
     }
 
     public String nome() { return nome; }
-    public boolean animacoesProvisorias() { return animacoesProvisorias; }
-    public String caminhoIdle(int indice) {
-        if (indice < 1 || indice > 12) throw new IllegalArgumentException("Pose fora de 1–12");
-        return pastaIdle + "idle_%03d.png".formatted(indice);
+    public String pastaSprites() { return "/assets/textures/fighters/" + pack + "/"; }
+    public String caminhoAtlas(AcaoCombate acao) {
+        return "/assets/textures/fighters/poses-diretas/" + pack + "/" + acao.pastaAssets() + ".png";
+    }
+
+    public String caminhoPose(AcaoCombate acao, int pose) {
+        String nome = acao.pastaAssets();
+        return pastaSprites() + nome + "/" + nome + "_%03d.png".formatted(pose + 1);
     }
 }
