@@ -14,7 +14,7 @@ public final class OponenteAgressivo extends ComportamentoOponente {
     @Override
     protected void decidir(ComponenteLutador alvo) {
         if (!atacarAoAlcance(alvo, AcaoCombate.HP, AcaoCombate.HK, AcaoCombate.MP, AcaoCombate.MK,
-                AcaoCombate.SOLAR_PLEXUS, AcaoCombate.CROUCH_MK)) {
+                AcaoCombate.CROUCH_MK)) {
             lutador().moverParaFrente();
         }
     }

@@ -41,6 +41,7 @@ public final class ComponenteLutador extends Component {
     private static final double GUARDA_MAXIMA = 100;
     private static final double RECUPERACAO_GUARDA_POR_SEGUNDO = 18;
     private static final double ATRASO_RECUPERACAO_GUARDA = 1.25;
+    private static final double MULTIPLICADOR_DANO_GUARDA = 1.7;
     private static final int STUN_QUEBRA_GUARDA = 54;
     private static final int JANELA_BUFFER_ATAQUE = 4;
     private static final int JANELA_CANCELAMENTO_LEVE = 4;
@@ -76,6 +77,7 @@ public final class ComponenteLutador extends Component {
     private boolean baixoPremido;
     private boolean acertoRegistado;
     private boolean acertoLimpoRegistado;
+    private boolean efeitoGolpeEmitido;
     private boolean cancelamentoLeveUsado;
     private final Set<String> golpesRegistados = new HashSet<>();
     private boolean ataqueAereoTeveContacto;
@@ -103,12 +105,20 @@ public final class ComponenteLutador extends Component {
     public void trocarPersonagem(Personagem personagem) {
         if (personagem == personagem()) return;
         var anterior = animacaoAtual();
-        int decorrido = framesNaPose;
-        for (int i = 0; i < indiceFrame; i++) decorrido += anterior.frame(i).duracaoFrames();
-        int duracaoAnterior = anterior.frames().stream().mapToInt(FrameCombate::duracaoFrames).sum();
         animacoes = RepositorioFrames.combate(personagem);
         vista.definirPersonagem(personagem);
         var nova = animacaoAtual();
+        if (acao.eAtaque() && anterior.frames().size() == nova.frames().size()
+                && anterior.faseAtaque(indiceFrame) == nova.faseAtaque(indiceFrame)) {
+            // Atlas com as mesmas fases pode dar durações diferentes à mesma pose.
+            int duracaoAnterior = anterior.frame(indiceFrame).duracaoFrames();
+            framesNaPose = framesNaPose * frameAtual().duracaoFrames() / duracaoAnterior;
+            atualizarVista();
+            return;
+        }
+        int decorrido = framesNaPose;
+        for (int i = 0; i < indiceFrame; i++) decorrido += anterior.frame(i).duracaoFrames();
+        int duracaoAnterior = anterior.frames().stream().mapToInt(FrameCombate::duracaoFrames).sum();
         int duracaoNova = nova.frames().stream().mapToInt(FrameCombate::duracaoFrames).sum();
         int ticks = (int) ((long) decorrido * duracaoNova / duracaoAnterior);
         indiceFrame = 0;
@@ -177,10 +187,10 @@ public final class ComponenteLutador extends Component {
 
     /** Aceita uma ordem nova quando o lutador está livre ou perto de poder executá-la. */
     public void atacar(AcaoCombate novoAtaque) {
-        if (!novoAtaque.eAtaque() || vida <= 0 || !gestor.rondaAtiva()
+        if (!personagem().permiteAtaque(novoAtaque) || vida <= 0 || !gestor.rondaAtiva()
                 || ataquePendente != null || (!salto.noChao() && salto.ataqueUsado())) return;
         AcaoCombate ataque = salto.noChao()
-                ? novoAtaque.selecionarAtaque(baixoPremido, movimentoRelativo)
+                ? personagem().selecionarAtaque(novoAtaque, baixoPremido, movimentoRelativo)
                 : novoAtaque.aereo();
         if (!podeGuardarAtaque(ataque)) return;
         ataquePendente = ataque;
@@ -190,11 +200,10 @@ public final class ComponenteLutador extends Component {
 
     private boolean podeGuardarAtaque(AcaoCombate ataque) {
         if (framesRecuperacaoExtra > 0) {
-            // Permite preparar a saída da aterragem, mantendo a penalização dos golpes no chão.
-            return !acao.eAtaque() && salto.noChao() && framesRecuperacaoExtra <= JANELA_BUFFER_ATAQUE;
+            return salto.noChao() && framesRecuperacaoExtra <= JANELA_BUFFER_ATAQUE;
         }
         if (acao.eAtaque()) {
-            return podeCancelarPara(ataque) || salto.noChao() && acertoLimpoRegistado
+            return podeCancelarPara(ataque) || salto.noChao()
                     && faseAtaqueAtual() == FaseAtaque.RECUPERACAO
                     && framesRecuperacaoRestantes() < JANELA_BUFFER_ATAQUE;
         }
@@ -221,6 +230,8 @@ public final class ComponenteLutador extends Component {
     public AcaoCombate acao() {
         return acao;
     }
+
+    int ticksNaAcao() { return ticksNaAcao; }
 
     /** Devolve o frame lógico que está ativo neste momento. */
     public FrameCombate frameAtual() {
@@ -288,7 +299,8 @@ public final class ComponenteLutador extends Component {
         if (bloqueado) {
             // Guarda continua em 0–100, independentemente da escala da vida/dano.
             double danoNaEscalaDaGuarda = hitbox.dano() * 100.0 / VIDA_MAXIMA;
-            guarda = Math.max(0, guarda - Math.max(8, danoNaEscalaDaGuarda * 0.6));
+            double desgaste = Math.clamp(danoNaEscalaDaGuarda * MULTIPLICADOR_DANO_GUARDA, 4, 12);
+            guarda = Math.max(0, guarda - desgaste);
             atrasoRecuperacaoGuarda = ATRASO_RECUPERACAO_GUARDA;
             publicarGuarda();
 
@@ -333,6 +345,9 @@ public final class ComponenteLutador extends Component {
     }
 
     public int framesRecuperacaoAposContacto(boolean bloqueado) {
+        if (acao.eAtaqueAereo()) {
+            return salto.ticksAteAterrar() + MovimentoRyu.RECUPERACAO_AEREO;
+        }
         return framesRecuperacaoRestantes()
                 + (bloqueado && !acertoLimpoRegistado ? penalizacaoDeGuarda() : 0);
     }
@@ -407,11 +422,11 @@ public final class ComponenteLutador extends Component {
         yAnterior = entity.getY();
     }
 
-    public void apresentarPosicao(double progresso) {
-        double atraso = framesHitstop > 0 ? 0 : 1 - progresso;
+    public void apresentarPosicao(double progresso, boolean mostrarCaixas) {
+        double atraso = mostrarCaixas || framesHitstop > 0 ? 0 : 1 - progresso;
         vista.setTranslateX((xAnterior - entity.getX()) * atraso);
         vista.setTranslateY((yAnterior - entity.getY()) * atraso);
-        double parcial = framesHitstop > 0 ? 0 : progresso;
+        double parcial = mostrarCaixas || framesHitstop > 0 ? 0 : progresso;
         int quantidade = animacaoAtual().frames().size();
         double fracao = (framesNaPose + parcial) / frameAtual().duracaoFrames();
         if (quantidade == 1) {
@@ -448,6 +463,10 @@ public final class ComponenteLutador extends Component {
         resolverComandosMantidos();
         atualizarRecuo(tpf);
         atualizarMovimento(tpf);
+        if (acao.eAtaque() && !efeitoGolpeEmitido && framesRecuperacaoExtra == 0 && frameAtual().temHitbox()) {
+            efeitoGolpeEmitido = true;
+            gestor.apresentarGolpe(this, orientacaoAtual);
+        }
     }
 
     public boolean passoAtivo() { return passoAtivo; }
@@ -456,7 +475,9 @@ public final class ComponenteLutador extends Component {
     public void terminarPasso() {
         if (!passoAtivo || framesHitstop > 0) return;
         if (acao.eAtaque() && framesRecuperacaoExtra > 0) {
-            if (--framesRecuperacaoExtra == 0) mudarAcao(acaoParaMovimento());
+            if (--framesRecuperacaoExtra == 0 && !tentarExecutarAtaquePendente(true)) {
+                mudarAcao(acaoParaMovimento());
+            }
         } else {
             atualizarFrame();
         }
@@ -590,10 +611,14 @@ public final class ComponenteLutador extends Component {
 
     private void atualizarSalto(double tpf) {
         if (!salto.noChao()) {
+            boolean preparavaSalto = salto.aPreparar();
+            int direcaoSalto = salto.direcao();
             salto.atualizar(tpf);
             if (salto.deslocamentoHorizontal() != 0) empurrar(salto.deslocamentoHorizontal());
             entity.setY(CHAO_Y + salto.altura());
+            if (preparavaSalto && salto.noAr()) gestor.apresentarSalto(this, direcaoSalto, false);
             if (salto.noChao()) {
+                gestor.apresentarSalto(this, direcaoSalto, true);
                 if (salto.ataqueUsado()) {
                      framesRecuperacaoExtra = MovimentoRyu.RECUPERACAO_AEREO;
                     recuperacaoExtraSemContacto = !ataqueAereoTeveContacto;
@@ -632,6 +657,7 @@ public final class ComponenteLutador extends Component {
             indiceFrame++;
         } else if (acao == AcaoCombate.CROUCH || acao == AcaoCombate.LOW_BLOCK || acao == AcaoCombate.BLOCK) {
             // A última pose mantém a postura enquanto a direção estiver premida.
+            framesNaPose = frameAtual().duracaoFrames() - 1;
             return;
         } else if (acao.repete()) {
             indiceFrame = 0;
@@ -677,6 +703,7 @@ public final class ComponenteLutador extends Component {
         framesCancelamento = 0;
         acertoRegistado = false;
         acertoLimpoRegistado = false;
+        efeitoGolpeEmitido = false;
         golpesRegistados.clear();
         atualizarVista();
         gestor.atualizarAcao(this, gestor.rotuloAcao(novaAcao));
@@ -684,7 +711,6 @@ public final class ComponenteLutador extends Component {
 
     private void atualizarVista() {
         vista.mostrar(animacaoAtual(), indiceFrame, framesNaPose);
-        vista.mostrarPulso(acao, indiceFrame, acertoRegistado);
     }
 
     public double duracaoSegundos(AcaoCombate movimento) {

@@ -34,7 +34,7 @@
 
     <build>
         <plugins>
-            <!-- Permite correr com:  mvn clean compile exec:java -->
+            <!-- Permite correr com:  mvn compile exec:java -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>

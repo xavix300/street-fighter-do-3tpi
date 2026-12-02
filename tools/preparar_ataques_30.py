@@ -72,7 +72,7 @@ def coherent_flow(flow, reverse, alpha, grid):
     return field * min(1, 0.8 / max(steepness, 0.01))
 
 
-def inbetweens(a, b, divisions):
+def inbetweens(a, b, divisions, *, baseline=BASELINE):
     if divisions == 1:
         return
     rgba_a, gray_a = motion_inputs(a)
@@ -102,8 +102,11 @@ def inbetweens(a, b, divisions):
         box = pose.getbbox()
         if box is None:
             raise ValueError("Pose interpolada vazia")
-        canvas = Image.new("RGBA", SIZE)
-        canvas.paste(pose, (0, BASELINE - box[3]))
+        if baseline is None:
+            yield pose
+            continue
+        canvas = Image.new("RGBA", a.size)
+        canvas.paste(pose, (0, baseline - box[3]))
         yield canvas
 
 

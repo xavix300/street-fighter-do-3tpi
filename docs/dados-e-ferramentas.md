@@ -85,7 +85,9 @@ papéis diferentes:
 - `textures/arena/`: fundos das arenas.
 - `textures/fighters/`: packs de imagens dos lutadores, metadados visuais,
   tabelas de combate por personagem (`combate.csv`) e transições de ataques.
-- `sounds/`: efeitos de bloqueio, impacto e quebra de guarda.
+- `sounds/` contém os efeitos de combate, movimento e ronda.
+  As amostras e respetivos autores constam dos
+  [créditos de áudio](../src/main/resources/assets/sounds/CREDITOS.md).
 - `music/`: música ambiente.
 
 O diretório de raiz `assets/` contém material de origem e documentação de
@@ -106,6 +108,7 @@ quando executados explicitamente.
 | `tools/normalizar_poses.py` | Poses HD e manifestos → PNGs normalizados e manifests nos packs de destino. | NumPy, Pillow e `preparar_ataques_30.py` |
 | `tools/preparar_ataques_30.py` | Pasta de poses originais + destino, opcionalmente ações → sequências de 30 poses HD/SD com fases distribuídas. | NumPy, Pillow, `opencv-python-headless` |
 | `tools/preparar_dados_combate.py` | Sprites HD nos packs → `combate.csv` por lutador; usa caminhos definidos no próprio script. | NumPy, Pillow |
+| `tools/estender_hitboxes_hd.py` | Atlas e tabelas de combate → caixas ajustadas ao membro atacante. A opção `--especiais` refaz os anti-airs e golpes direcionais. | NumPy, Pillow, OpenCV |
 | `tools/preparar_transicoes_ataque.py` | Pasta destino, opcionalmente pack de origem e workers → imagens intermediárias para ligações entre ataques. | OpenCV, NumPy, Pillow |
 | `tools/normalizar_aparencia.py` | Pasta origem com packs `fighter_01_hd` e `fighter_02_hd` + nova pasta destino → packs com acabamento de `sprite_spec.json`. | Pillow, NumPy |
 | `tools/compilar_animacoes_visuais.py` | Fontes de poses, packs selecionados e destino → atlas visuais que mantêm poses entre capturas. | Pillow, NumPy, OpenCV |

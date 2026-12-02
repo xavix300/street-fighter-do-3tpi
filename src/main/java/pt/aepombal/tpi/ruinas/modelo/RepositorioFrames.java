@@ -25,53 +25,26 @@ public final class RepositorioFrames {
         return Recursos.POSES.get(personagem);
     }
 
-    /** O ataque segue o Sintra. As caixas defensivas e de colisão pertencem ao próprio lutador. */
+    /** Tempos de ataque comuns e caixas ajustadas ao atlas de cada lutador. */
     public static Map<AcaoCombate, DefinicaoAnimacao> combate(Personagem personagem) {
         return Recursos.COMBATE.get(personagem);
     }
 
     private static final class Recursos {
-        private static final Map<Personagem, Map<AcaoCombate, DefinicaoAnimacao>> POSES = carregarTodas();
-        private static final Map<Personagem, Map<AcaoCombate, DefinicaoAnimacao>> COMBATE = partilharAtaques();
+        private static final Map<Personagem, Map<AcaoCombate, DefinicaoAnimacao>> POSES = carregarTodas("combate.csv");
+        private static final Map<Personagem, Map<AcaoCombate, DefinicaoAnimacao>> COMBATE =
+                carregarTodas("combate-hd.csv");
 
-        private static Map<Personagem, Map<AcaoCombate, DefinicaoAnimacao>> partilharAtaques() {
-            var referencia = POSES.get(Personagem.SINTRA);
+        private static Map<Personagem, Map<AcaoCombate, DefinicaoAnimacao>> carregarTodas(String ficheiro) {
             var lutadores = new EnumMap<Personagem, Map<AcaoCombate, DefinicaoAnimacao>>(Personagem.class);
-            POSES.forEach((personagem, originais) -> {
-                if (personagem == Personagem.SINTRA) {
-                    lutadores.put(personagem, referencia);
-                    return;
-                }
-                var combate = new EnumMap<AcaoCombate, DefinicaoAnimacao>(AcaoCombate.class);
-                originais.forEach((acao, original) -> combate.put(acao, acao.eAtaque()
-                        ? combinarAtaque(referencia.get(acao), original) : original));
-                lutadores.put(personagem, Map.copyOf(combate));
-            });
-            return Map.copyOf(lutadores);
-        }
-
-        private static DefinicaoAnimacao combinarAtaque(DefinicaoAnimacao ataque, DefinicaoAnimacao original) {
-            var plano = original.planoVisualAtaque(original.frames().size());
-            List<FrameCombate> frames = new ArrayList<>();
-            for (int i = 0; i < ataque.frames().size(); i++) {
-                var frame = ataque.frame(i);
-                var corpo = original.frame(plano.indice(ataque, i, 0));
-                var caixas = new ArrayList<>(corpo.caixas());
-                caixas.removeIf(CaixaFrame::eOfensiva);
-                caixas.addAll(frame.caixasDoTipo(TipoCaixa.HIT));
-                frames.add(new FrameCombate(frame.duracaoFrames(), caixas));
+            for (var personagem : Personagem.values()) {
+                lutadores.put(personagem, carregarPoses(personagem, ficheiro));
             }
-            return new DefinicaoAnimacao(ataque.acao(), frames);
-        }
-
-        private static Map<Personagem, Map<AcaoCombate, DefinicaoAnimacao>> carregarTodas() {
-            var lutadores = new EnumMap<Personagem, Map<AcaoCombate, DefinicaoAnimacao>>(Personagem.class);
-            for (var personagem : Personagem.values()) lutadores.put(personagem, carregarPoses(personagem));
             return Map.copyOf(lutadores);
         }
 
-        private static Map<AcaoCombate, DefinicaoAnimacao> carregarPoses(Personagem personagem) {
-            String recurso = personagem.pastaSprites() + "combate.csv";
+        private static Map<AcaoCombate, DefinicaoAnimacao> carregarPoses(Personagem personagem, String ficheiro) {
+            String recurso = personagem.pastaSprites() + ficheiro;
             try (var stream = RepositorioFrames.class.getResourceAsStream(recurso)) {
                 if (stream == null) throw new IllegalStateException("Falta " + recurso);
                 var leitor = new RepositorioFrames();

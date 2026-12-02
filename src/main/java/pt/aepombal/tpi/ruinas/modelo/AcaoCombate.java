@@ -109,6 +109,10 @@ public enum AcaoCombate {
         return ataque;
     }
 
+    public boolean eNormal() {
+        return ataque && !eDirecional() && this != ANTI_AIR_MP && this != ANTI_AIR_CROUCH_MP;
+    }
+
     public boolean eSalto() { return this == JUMP || this == JUMP_SIDE; }
     public boolean eAtaqueAereo() { return name().startsWith("AIR_"); }
     public boolean eAgachado() {
@@ -180,25 +184,9 @@ public enum AcaoCombate {
         return selecionarAtaque(baixo, tras ? -1 : 0);
     }
 
-    /** Direção relativa ao adversário: -1 trás, 0 neutro, +1 frente. Baixo tem prioridade. */
+    /** A direção horizontal conserva o normal escolhido; baixo seleciona a variante agachada. */
     public AcaoCombate selecionarAtaque(boolean baixo, int direcaoRelativa) {
-        if (baixo) return agachado();
-        if (direcaoRelativa > 0) {
-            return switch (this) {
-                case MP -> COLLARBONE_BREAKER;
-                case HP -> SOLAR_PLEXUS;
-                case HK -> WHIRLWIND_KICK;
-                default -> this;
-            };
-        }
-        if (direcaoRelativa < 0) {
-            return switch (this) {
-                case HP -> SHORT_UPPERCUT;
-                case HK -> AXE_KICK;
-                default -> this;
-            };
-        }
-        return this;
+        return baixo ? agachado() : this;
     }
 
     /** Converte o código guardado no ficheiro de dados para a ação correspondente. */

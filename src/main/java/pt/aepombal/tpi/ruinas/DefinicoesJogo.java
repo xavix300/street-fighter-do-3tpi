@@ -15,6 +15,7 @@ final class DefinicoesJogo {
 
     private final Path ficheiro;
     boolean ecraInteiro = true;
+    boolean janela1440p = true;
     double musica = .35;
     double som = .8;
     final BooleanProperty efeitosVisuais = new SimpleBooleanProperty(true);
@@ -30,6 +31,7 @@ final class DefinicoesJogo {
             return;
         }
         ecraInteiro = lerBooleano(dados, "ecraInteiro", ecraInteiro);
+        janela1440p = lerBooleano(dados, "janela1440p", janela1440p);
         musica = lerVolume(dados, "musica", musica);
         som = lerVolume(dados, "som", som);
         efeitosVisuais.set(lerBooleano(dados, "efeitosVisuais", efeitosVisuais.get()));
@@ -40,6 +42,7 @@ final class DefinicoesJogo {
     void guardar() throws IOException {
         Properties dados = new Properties();
         dados.setProperty("ecraInteiro", Boolean.toString(ecraInteiro));
+        dados.setProperty("janela1440p", Boolean.toString(janela1440p));
         dados.setProperty("musica", Double.toString(musica));
         dados.setProperty("som", Double.toString(som));
         dados.setProperty("efeitosVisuais", Boolean.toString(efeitosVisuais.get()));

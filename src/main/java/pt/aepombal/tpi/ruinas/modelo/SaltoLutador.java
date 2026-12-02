@@ -79,12 +79,21 @@ public final class SaltoLutador {
     private double progressoAereo() { return progressoAereo(tempo); }
 
     private double progressoAereo(double tempo) {
-        int frames = direcao == 0 ? MovimentoRyu.SALTO_NEUTRO : MovimentoRyu.SALTO_DIAGONAL;
+        int frames = duracaoAerea();
         double decorrido = tempo * 60 - MovimentoRyu.PRE_SALTO;
         return decorrido >= frames - 1e-8 ? 1 : Math.clamp(decorrido / frames, 0, 1);
     }
     public boolean ataqueUsado() { return ataqueUsado; }
     public double altura() { return altura; }
     public int direcao() { return direcao; }
+    public int ticksAteAterrar() {
+        return noChao ? 0 : MovimentoRyu.PRE_SALTO + duracaoAerea()
+                - (int) Math.round(tempo * MovimentoRyu.FPS);
+    }
+
+    private int duracaoAerea() {
+        return direcao == 0 ? MovimentoRyu.SALTO_NEUTRO : MovimentoRyu.SALTO_DIAGONAL;
+    }
+
     public AcaoCombate acao() { return direcao == 0 ? AcaoCombate.JUMP : AcaoCombate.JUMP_SIDE; }
 }

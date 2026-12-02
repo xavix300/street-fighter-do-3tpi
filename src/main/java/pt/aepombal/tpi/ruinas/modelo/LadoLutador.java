@@ -3,22 +3,24 @@ package pt.aepombal.tpi.ruinas.modelo;
 // [IA] Identidade e orientação horizontal de cada lutador da ronda.
 /** Representa os dois lados de uma ronda de combate. */
 public enum LadoLutador {
-    JOGADOR(1, "vidaJogador", "guardaJogador", "acaoJogador", "comboJogador"),
-    OPONENTE(-1, "vidaOponente", "guardaOponente", "acaoOponente", "comboOponente");
+    JOGADOR(1, "vidaJogador", "guardaJogador", "acaoJogador", "comboJogador", "personagemJogador"),
+    OPONENTE(-1, "vidaOponente", "guardaOponente", "acaoOponente", "comboOponente", "personagemOponente");
 
     private final int orientacao;
     private final String variavelVida;
     private final String variavelGuarda;
     private final String variavelAcao;
     private final String variavelCombo;
+    private final String variavelPersonagem;
 
     LadoLutador(int orientacao, String variavelVida, String variavelGuarda,
-                String variavelAcao, String variavelCombo) {
+                String variavelAcao, String variavelCombo, String variavelPersonagem) {
         this.orientacao = orientacao;
         this.variavelVida = variavelVida;
         this.variavelGuarda = variavelGuarda;
         this.variavelAcao = variavelAcao;
         this.variavelCombo = variavelCombo;
+        this.variavelPersonagem = variavelPersonagem;
     }
 
     /** +1 para a direita e -1 para a esquerda. */
@@ -45,6 +47,8 @@ public enum LadoLutador {
     public String variavelCombo() {
         return variavelCombo;
     }
+
+    public String variavelPersonagem() { return variavelPersonagem; }
 
     /** Devolve o adversário deste lado. */
     public LadoLutador adversario() {

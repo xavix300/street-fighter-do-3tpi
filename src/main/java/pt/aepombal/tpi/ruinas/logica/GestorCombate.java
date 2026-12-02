@@ -45,6 +45,8 @@ import static com.almasb.fxgl.dsl.FXGL.spawn;
 // [IA] Serviço que contém as regras de ronda e mantém a GameApplication livre de lógica de combate.
 /** Coordena uma ronda, as hitboxes, a dificuldade e a persistência de recordes. */
 public final class GestorCombate {
+    public static final int DURACAO_RONDA = 99;
+    private static final int TICKS_POR_SEGUNDO = (int) Math.round(1 / RelogioCombate.PASSO);
 
     private final Map<LadoLutador, ComponenteLutador> lutadores = new EnumMap<>(LadoLutador.class);
     private final RepositorioRecordes recordes;
@@ -55,24 +57,26 @@ public final class GestorCombate {
     private final EnumMap<LadoLutador, Combo> combos = new EnumMap<>(LadoLutador.class);
     private ObservableBooleanValue efeitosVisuais;
     private EfeitosCombate efeitos;
+    private boolean inicioRondaPendente;
     private boolean rondaTerminada;
     private boolean mostrarCaixas;
     private ComportamentoOponente oponenteAutomatico;
     private AvisoArena avisoArena;
     private final RelogioCombate relogio = new RelogioCombate();
+    private int ticksRonda = DURACAO_RONDA * TICKS_POR_SEGUNDO;
 
     public void atualizar(double segundos) {
         relogio.atualizar(segundos, this::passoCombate);
         atualizarDepuracao();
-        if (efeitos != null) efeitos.desenhar();
+        if (efeitos != null) efeitos.desenhar(0);
     }
 
     public void atualizarAte(long agora) {
         relogio.atualizarAte(agora, this::passoCombate);
-        double progresso = mostrarCaixas ? 1 : relogio.progressoEntrePassos();
-        lutadores.values().forEach(lutador -> lutador.apresentarPosicao(progresso));
+        double progresso = relogio.progressoEntrePassos();
+        lutadores.values().forEach(lutador -> lutador.apresentarPosicao(progresso, mostrarCaixas));
         atualizarDepuracao();
-        if (efeitos != null) efeitos.desenhar();
+        if (efeitos != null) efeitos.desenhar(progresso);
     }
 
     public void reiniciarRelogio() {
@@ -83,6 +87,11 @@ public final class GestorCombate {
     /** Captura ambos os contactos antes de aplicar qualquer reação. */
     private void passoCombate() {
         if (efeitos != null) efeitos.passo();
+        if (inicioRondaPendente) {
+            inicioRondaPendente = false;
+            efeitos.aviso("LUTA!", "", false);
+            SomCombate.INICIO_RONDA.tocar();
+        }
         atualizarCombos();
         if (oponenteAutomatico != null && !rondaTerminada) oponenteAutomatico.atualizarPasso();
         lutadores.values().forEach(l -> l.atualizarPasso(RelogioCombate.PASSO));
@@ -101,11 +110,12 @@ public final class GestorCombate {
             var jogador = lutadores.get(LadoLutador.JOGADOR);
             if (jogador != null) processarEmpurrao(jogador);
             if (lutadores.size() == 2 && lutadores.values().stream().allMatch(l -> l.vida() == 0)) {
-                terminarEmpate();
+                terminarEmpate("DUPLO K.O.", "DOUBLE K.O. — EMPATE");
             } else {
                 lutadores.values().stream().filter(l -> l.vida() == 0).findFirst()
                         .ifPresent(this::lutadorDerrotado);
             }
+            if (!rondaTerminada && lutadores.size() == 2) atualizarTempoRonda();
         }
         lutadores.values().forEach(ComponenteLutador::terminarPasso);
     }
@@ -148,11 +158,16 @@ public final class GestorCombate {
 
     public void trocarPersonagem(LadoLutador lado, Personagem personagem) {
         var lutador = lutadores.get(lado);
-        if (lutador != null) lutador.trocarPersonagem(personagem);
+        if (lutador != null) {
+            lutador.trocarPersonagem(personagem);
+            set(lado.variavelPersonagem(), lutador.personagem());
+        }
     }
 
     /** Cria o chão e os dois lutadores da primeira ronda. */
     public void criarMundo() {
+        set("tempoRonda", DURACAO_RONDA);
+        SomCombate.preparar();
         set("dificuldade", doisJogadores ? "VERSUS LOCAL" : "NÍVEL " + progresso.dificuldade().nivel());
         spawn("arena", 0, 0);
         criarLutador(LadoLutador.JOGADOR, 150);
@@ -162,6 +177,27 @@ public final class GestorCombate {
         addUINode(efeitos);
         camadaDepuracao.setMouseTransparent(true);
         addUINode(camadaDepuracao);
+        inicioRondaPendente = true;
+    }
+
+    /** A saída do golpe é assinalada no primeiro tick com uma hitbox. */
+    public void apresentarGolpe(ComponenteLutador lutador, int direcao) {
+        if (efeitos == null) return;
+        int forca = lutador.acao().nivelForca();
+        SomCombate.golpe(forca);
+        if (efeitos.isVisible()) {
+            Caixa caixa = lutador.caixasNoMundo(TipoCaixa.HIT).getFirst().caixa();
+            efeitos.golpe(caixa, direcao, forca);
+        }
+    }
+
+    /** Os efeitos no chão acompanham a saída e a aterragem da trajetória. */
+    public void apresentarSalto(ComponenteLutador lutador, int direcao, boolean aterragem) {
+        if (efeitos == null) return;
+        SomCombate som = aterragem ? SomCombate.ATERRAGEM : SomCombate.SALTO;
+        som.tocar();
+        efeitos.poeira(lutador.getEntity().getX() + ComponenteLutador.LARGURA / 2,
+                ComponenteLutador.CHAO_Y + ComponenteLutador.ALTURA, direcao, aterragem);
     }
 
     /** Regista o componente quando a fábrica constrói um lutador. */
@@ -170,6 +206,7 @@ public final class GestorCombate {
         set(lado.variavelVida(), lutador.vida());
         set(lado.variavelGuarda(), lutador.guarda());
         set(lado.variavelAcao(), rotuloAcao(lutador.acao()));
+        set(lado.variavelPersonagem(), lutador.personagem());
     }
 
     /** Esquece apenas a instância removida durante a limpeza da cena do FXGL. */
@@ -344,12 +381,24 @@ public final class GestorCombate {
 
     /** Termina a ronda, atualiza pontos e grava o top 10. */
     public void lutadorDerrotado(ComponenteLutador derrotado) {
-        if (rondaTerminada) {
-            return;
+        if (!rondaTerminada) terminarVitoria(derrotado.lado().adversario(), false);
+    }
+
+    private void atualizarTempoRonda() {
+        if (--ticksRonda % TICKS_POR_SEGUNDO == 0) set("tempoRonda", ticksRonda / TICKS_POR_SEGUNDO);
+        if (ticksRonda != 0) return;
+        int vidaJogador = lutadores.get(LadoLutador.JOGADOR).vida();
+        int vidaOponente = lutadores.get(LadoLutador.OPONENTE).vida();
+        if (vidaJogador == vidaOponente) {
+            terminarEmpate("TEMPO ESGOTADO", "TEMPO ESGOTADO — EMPATE");
+        } else {
+            terminarVitoria(vidaJogador > vidaOponente ? LadoLutador.JOGADOR : LadoLutador.OPONENTE, true);
         }
+    }
+
+    private void terminarVitoria(LadoLutador vencedor, boolean porTempo) {
         rondaTerminada = true;
-        LadoLutador vencedor = derrotado.lado().adversario();
-        publicarAvisoArena("K.O.", nomeCurto(vencedor) + " VENCEU", true);
+        apresentarFim(porTempo ? "TEMPO ESGOTADO" : "K.O.", nomeCurto(vencedor) + " VENCEU");
         if (!doisJogadores && vencedor == LadoLutador.JOGADOR) {
             inc("pontos", 100);
             progresso.registarVitoria();
@@ -360,17 +409,24 @@ public final class GestorCombate {
         lutadorVencedor.celebrarVitoria();
         double duracao = lutadorVencedor.duracaoSegundos(AcaoCombate.VICTORY);
         PauseTransition espera = new PauseTransition(Duration.seconds(duracao + 0.5));
-        espera.setOnFinished(evento -> mostrarFim(mensagem));
+        espera.setOnFinished(evento -> mostrarFim(porTempo ? "TEMPO ESGOTADO\n" + mensagem : mensagem));
         espera.play();
     }
 
-    private void terminarEmpate() {
+    private void terminarEmpate(String titulo, String mensagem) {
         rondaTerminada = true;
-        publicarAvisoArena("DUPLO K.O.", "PARTIDA EMPATADA", true);
+        apresentarFim(titulo, "PARTIDA EMPATADA");
         PauseTransition espera = new PauseTransition(Duration.seconds(1));
-        espera.setOnFinished(evento -> showMessage("DOUBLE K.O. — EMPATE",
+        espera.setOnFinished(evento -> showMessage(mensagem,
                 () -> getGameController().startNewGame()));
         espera.play();
+    }
+
+    private void apresentarFim(String titulo, String detalhe) {
+        publicarAvisoArena(titulo, detalhe, true);
+        if (efeitos == null) return;
+        efeitos.aviso(titulo, detalhe, true);
+        SomCombate.FIM_RONDA.tocar();
     }
 
     /** Devolve o componente do adversário de um lutador. */
@@ -421,7 +477,7 @@ public final class GestorCombate {
         var atacante = contacto.atacante();
         var alvo = contacto.alvo();
         ResultadoImpacto resultado = alvo.receberImpacto(contacto.golpe(), contacto.bloqueado(), contacto.tipo());
-        ReacaoContacto reacao = ReacaoContacto.calcular(resultado.bloqueado(), contacto.golpe().dano(),
+        ReacaoContacto reacao = ReacaoContacto.calcular(resultado.bloqueado(), contacto.forca(),
                 atacante.getEntity().getX(), alvo.getEntity().getX());
         List.of(atacante, alvo).forEach(lutador -> lutador.aplicarHitstop(reacao.pausaFrames()));
         alvo.aplicarRecuo(reacao.velocidadeRecuo(), reacao.recuoFrames());

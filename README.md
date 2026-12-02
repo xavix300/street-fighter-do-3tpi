@@ -1,7 +1,8 @@
 # Street Frame Fighter
 
 Jogo de luta 2D em Java/FXGL, desenvolvido como proposta de Percurso C para a UFCD 0816.
-O alvo mecânico do lutador é **Ryu de Street Fighter 6, sem especiais nem supers**,
+O alvo mecânico do lutador é **Ryu de Street Fighter 6**, com golpes direcionais
+e anti-air nos Lutadores 01 e 02,
 mantendo a personagem e as fotografias próprias. O objetivo é reproduzir o feeling
 de movimento e combate, não apenas a inspiração visual. A implementação ainda não
 é uma reprodução integral: ver [perfil, fontes e diferenças conhecidas](PERFIL_RYU.md).
@@ -14,7 +15,7 @@ de movimento e combate, não apenas a inspiração visual. A implementação ain
 4. Executar `StreetFrameApp.main()` ou correr:
 
    ```text
-   mvn clean compile exec:java
+   mvn compile exec:java
    ```
 
    No Windows, também pode fazer duplo clique em `run.bat` na pasta do projeto.
@@ -22,13 +23,34 @@ de movimento e combate, não apenas a inspiração visual. A implementação ain
 Não criar `module-info.java`: o projeto usa o classpath do FXGL 21.1.
 O jogo arranca em **ecrã inteiro**. Pode mudar para janela em Opções → Vídeo;
 `Esc` abre a pausa sem sair do ecrã inteiro.
+Em **Opções → Vídeo**, a janela 1440p usa 2560 × 1440 píxeis quando o ecrã
+tem espaço para essa área. Em ecrã inteiro, o jogo acompanha a resolução do
+monitor. A imagem mantém a proporção da arena.
 
 O seletor e o combate usam os PNG de `assets/textures/fighters/poses-diretas`
-nos recursos do jogo. Cada mudança visual seleciona uma imagem completa.
-Quando faltam capturas, o motor mantém a pose durante mais tempo.
-O Lutador 01 usa as fotografias de `assets/source_frames`. Em ações sem
-filmagem própria, reutiliza fotografias do mesmo lutador. Os recortes
-desenhados do Lutador 02 e as poses do Sintra são provisórios.
+nos recursos do jogo. Cada ação dos três lutadores tem 60 amostras RGBA,
+com uma tela de 512 × 448 por pose. O `atlas.csv` repõe a posição de cada
+recorte na tela. O jogo escolhe o fotograma visual pelo relógio de combate.
+
+Para recompilar os atlas a partir das poses HD e visualizar o resultado
+antes de o instalar nos recursos do jogo:
+
+```powershell
+python -B tools/compilar_animacoes_hd.py target/atlas-hd
+```
+
+O compilador usa as poses disponíveis de cada lutador e cria poses de
+ligação por interpolação de movimento. As janelas de impacto são alinhadas
+com os dados partilhados do combate.
+
+Para refazer também os sprites de origem do Sintra com os recortes completos
+de `assets/sintra-poses`, executa
+`python -B tools/preparar_sintra_hd.py target/sintra-hd`. A saída inclui
+as poses HD e as spritesheets para os recursos do jogo.
+Para gerar só os golpes com folhas próprias de corpo inteiro, acrescenta
+`--so-golpes-dedicados` no Sintra ou `--lutador-01` para o Lutador 01.
+Ao instalar um lote parcial, atualiza apenas as linhas correspondentes no
+`atlas.csv` do lutador.
 
 ## Validar e reprocessar sprites HD
 
@@ -126,22 +148,15 @@ O jogo lê o lote em `assets/textures/fighters/transicoes` dentro dos recursos.
 | J / K / L | LK / MK / HK |
 | S + U / I / O | LP / MP / HP agachados |
 | S + J / K / L | LK / MK / HK agachados |
-| Frente + I | Collarbone Breaker (600) |
-| Frente + O | Solar Plexus Strike (800) |
-| Trás + O | Short Uppercut (800) |
-| Trás + L | Axe Kick (400 + 400) |
-| Frente + L | Whirlwind Kick (800) |
-| Trás + I / S + trás + I | MP normal / MP agachado, sem anti-air personalizado |
 | W, depois U / I / O | LP / MP / HP no ar |
 | W, depois J / K / L | LK / MK / HK no ar |
 | A + W / D + W, depois ataque | Soco ou pontapé durante o salto lateral |
 | F3 ou H | Mostrar ou ocultar pushboxes, hurtboxes e hitboxes |
 | Esc | Pausa / menu do FXGL |
 
-Frente/trás são relativos ao adversário; A/D continuam a indicar esquerda/direita.
-Baixo com qualquer diagonal escolhe o normal agachado. No ar, os seis botões escolhem
-os normais aéreos, não os direcionais de chão. Manter W/cima permite repetir o salto
-quando o lutador volta a poder agir; cima+baixo é neutralizado.
+A/D indicam esquerda/direita. No chão, os seis botões mantêm o golpe normal
+quando se pressiona frente ou trás. Baixo escolhe a variante agachada. No ar,
+os seis botões escolhem os normais aéreos.
 
 ### Comando Xbox (Windows)
 
@@ -224,35 +239,49 @@ No modo **1 JOGADOR**, escolhe o nível inicial da CPU de **0 a 8** no menu
 Os níveis mais altos reagem mais depressa, punem falhas e antecipam saltos.
 Os controlos são teclado 1 + comando 1.
 
+### Golpes especiais e anti-air dos Lutadores 01 e 02
+
+No chão, mantém a direção indicada e prime o botão de ataque. Frente aponta
+para o adversário e trás aponta na direção contrária. Os comandos funcionam
+nos dois lados da arena, no modo contra CPU e no versus local.
+
+| Comando | Golpe | Primeiro ativo | Dano base |
+| --- | --- | ---: | ---: |
+| Frente + MP | Collarbone Breaker | 21 | 420 |
+| Frente + HP | Solar Plexus (Pulso) | 20 | 620 |
+| Frente + HK | Whirlwind Kick | 18 | 580 |
+| Trás + HP | Short Uppercut | 17 | 560 |
+| Trás + HK | Axe Kick | 17 | 300 + 340 |
+| Trás + MP | Anti-air em pé | 17 | 420 |
+| Baixo + trás + MP | Anti-air agachado | 13 | 380 |
+
 ## Sistema de frames e caixas
 
-Ambos os lutadores começam com **10 000 de vida**. Os ataques usam os danos base
-dos normais do [Ryu em Street Fighter 6](https://www.streetfighter.com/6/ja-jp/character/ryu/frame):
+Cada lutador começa com **10 000 de vida**. Os normais do jogo HD têm estes
+danos base, com variações de acordo com o alcance e os tempos de cada lutador.
 
 | Ataque | Em pé | Agachado |
 | --- | ---: | ---: |
-| LP | 300 | 300 |
-| MP | 600 | 600 |
-| HP | 800 | 800 |
-| LK | 300 | 200 |
-| MK | 700 | 500 |
-| HK | 900 | 900 |
+| LP | 180 | 180 |
+| MP | 360–420 | 340–400 |
+| HP | 480–510 | 480–520 |
+| LK | 180 | 130–160 |
+| MK | 420 | 300–350 |
+| HK | 540–560 | 480–560 |
 
 São danos base por acerto; os counters aplicam os bónus descritos abaixo.
 O protótipo ainda não aplica redução de dano por combo. A barra de guarda mantém a escala 0–100.
 
-Nos saltos, LP/LK causam 300, MP 700, MK 500 e HP/HK 800 de dano base,
-segundo a mesma tabela oficial do Ryu. Cada salto permite um ataque aéreo;
+Nos saltos, LP/LK causam 180, MP 350–380, MK 330–350, HP 480–500 e HK 480 de dano base.
+Cada salto permite um ataque aéreo;
 o golpe conserva a trajetória e termina ao aterrar. Os ataques aéreos exigem
 defesa em pé. A animação do salto acompanha a trajetória física na subida,
 no topo e na queda, incluindo no regresso depois de um ataque no ar.
 
-As caixas e danos carregados pelo jogo estão nos `combate.csv` empacotados em
-`src/main/resources/assets/textures/fighters/<personagem>/`. `dados/frames.csv`
-é uma fonte separada lida explicitamente por ferramentas/testes; alterá-la, por
-si só, não muda os recursos que a partida carrega. `NormaisDirecionaisRyu`
-acrescenta os cinco direcionais, com caixas adaptadas dos movimentos existentes
-e dados próprios. Cada linha do CSV descreve **uma caixa de um frame visual**:
+As caixas e os danos do jogo estão nos `combate-hd.csv` empacotados em
+`src/main/resources/assets/textures/fighters/<personagem>/`. Os ataques
+normais e as posturas baixas usam o mesmo fotograma no desenho e na colisão.
+Cada linha do CSV descreve **uma caixa de um frame visual**.
 
 ```text
 animation;frame;duration;kind;id;x;y;width;height;damage;hitStun;blockStun
@@ -265,23 +294,60 @@ HP;7;3;HIT;attack_1;52;22;45;24;35;16;11
 
 Os lutadores viram-se automaticamente para o adversário, mas os controlos nunca
 trocam: `A` é sempre esquerda e `D` é sempre direita. A direção que estiver a afastar
-o jogador do adversário conta como recuo e bloqueia golpes altos e médios, como nos
-jogos de luta tradicionais; golpes baixos continuam a exigir `S`. Cada bloqueio reduz
-a barra `BLOCK`, que recupera quando o lutador deixa de defender. Se chegar a zero
+o jogador do adversário conta como recuo e bloqueia golpes altos e médios.
+Golpes baixos continuam a exigir `S`. Cada bloqueio consome entre 4 e 12 pontos
+da barra `BLOCK`, de acordo com o dano do golpe. A barra recupera quando o
+lutador deixa de defender. Se chegar a zero
 ocorre `GUARD BREAK`. O bloqueio baixo exige `S` e a direção contrária ao adversário; `S` sozinho não defende.
 Os seis ataques em pé são golpes médios, defendidos tanto em pé como em baixo.
-Os seis ataques agachados usam S com o botão de ataque; os pontapés agachados
+Os seis ataques agachados normais usam S com o botão de ataque; os pontapés agachados
 exigem bloqueio baixo. S sozinho agacha, mas não defende.
 
 Depois de cada contacto, o centro do HUD apresenta o **frame advantage** do atacante.
 Por exemplo, `P1 +5 ON HIT` significa que o jogador recupera cinco frames antes do
 oponente; `CPU -11 ON BLOCK` significa que a CPU fica vulnerável durante onze frames.
-O valor é calculado a partir do hit-stun/block-stun do CSV menos os frames de
-recuperação que ainda faltam na animação do ataque.
+O valor é calculado a partir do hit-stun/block-stun do CSV menos os frames
+que faltam até o atacante poder agir. Num ataque aéreo, o cálculo
+inclui o voo restante e a recuperação da aterragem.
 
-As caixas atuais são uma base de jogo e devem ser afinadas com F3 depois de os sprites serem recortados para uma tela comum e com a mesma linha de chão. Alterar o `combate.csv` do recurso usado muda dano e caixas sem recompilar; os tempos de ataque vêm de `TemposRyu.java`. `dados/golpes.csv` tem um parser, mas não é carregado pelo fluxo de jogo atual.
+O jogo HD carrega as caixas, os danos e as durações de `combate-hd.csv` no
+pack de cada lutador. O modo F3 permite conferir as caixas sobre as poses.
 
-### Tempos dos ataques — Ryu de Street Fighter 6
+### Frames dos ataques no jogo HD
+
+Os normais usam estes tempos a 60 passos por segundo. «Primeiro ativo» é
+o primeiro frame em que o golpe pode acertar. A recuperação começa depois do
+último frame ativo. As caixas acompanham as poses de cada lutador.
+
+| Posição | Golpe | Primeiro ativo | Frames ativos | Recuperação base |
+| --- | --- | ---: | --- | ---: |
+| Em pé | LP | 9 | 9–11 | 9 |
+| Em pé | LK | 10 | 10–12 | 10 |
+| Em pé | MP | 11 | 11–14 | 11 |
+| Em pé | MP do Lutador 02 | 15 | 15–20 | 14 |
+| Em pé | MK | 12 | 12–15 | 13 |
+| Em pé | HP | 17 | 17–21 | 24 |
+| Em pé | HK | 18 | 18–23 | 22 |
+| Agachado | LP | 9 | 9–11 | 9 |
+| Agachado | LK | 10 | 10–12 | 9 |
+| Agachado | MP | 11 | 11–14 | 11 |
+| Agachado | MK | 12 | 12–15 | 13 |
+| Agachado | MK do Sintra | 12 | 12–15 | 16 |
+| Agachado | HP | 15 | 15–19 | 20 |
+| Agachado | HK | 17 | 17–22 | 23 |
+| Agachado | HK do Sintra | 17 | 17–22 | 25 |
+| Aéreo | LP | 9 | 9–11 | 9* |
+| Aéreo | LK | 10 | 10–12 | 9* |
+| Aéreo | MP | 11 | 11–14 | 11* |
+| Aéreo | MK | 12 | 12–15 | 13* |
+| Aéreo | HP | 15 | 15–19 | 14* |
+| Aéreo | HK | 17 | 17–22 | 16* |
+
+\* Nos golpes aéreos, a aterragem pode cortar a sequência e tem 3 frames de
+recuperação próprios. Os valores da tabela excluem o hitstop e a penalização
+extra de recuperação no chão ao falhar ou ao bater na guarda.
+
+### Tempos de referência dos dados clássicos — Ryu de Street Fighter 6
 
 `modelo/TemposRyu.java` fixa os tempos segundo a [tabela oficial da Capcom](https://www.streetfighter.com/6/character/ryu/frame),
 consultada em 04/11/2026. O combate avança em passos de **1/60 s**, independentemente
@@ -304,21 +370,22 @@ MP em pé e agachado recuperam mais 2f quando falham. As poses existentes são
 redistribuídas pelas fases; ter 40 fotografias não significa que o golpe dure 40f.
 As vantagens de hit/block dos normais de chão também ajustam o stun, sem o antigo
 mínimo artificial de block-stun. A cadeia universal leve → médio → forte foi retirada;
-mantém-se rapid cancel dos leves compatíveis, sem adicionar especiais.
+mantém-se rapid cancel dos leves compatíveis.
 
 O movimento distingue avanço (235 px/s) e recuo (160 px/s), conservando a proporção
 4,7:3,2 da referência e uma conversão espacial explícita para esta arena.
 O salto tem 4f de preparação, 39f no ar em neutro ou 38f na diagonal. Altura e
 geometria são adaptações às fotografias, não medidas exatas do SF6.
-Os dois anti-airs antigos permanecem como dados de compatibilidade, mas já não têm
-comandos do jogador; o anti-air direcional passa a ser trás+HP.
+Nos níveis mais altos, a CPU pode responder a saltos com um normal ao alcance.
 
 O tratamento de contacto é implementado em Java no próprio projeto:
 `GestorCombate` usa um relógio comum de 60 Hz para ambos os lutadores e captura os
-contactos antes das reações, permitindo trades. Cada golpe só acerta uma vez;
-Axe Kick tem dois grupos de impacto separados. `ReacaoContacto`
-define a pausa de 5 frames e o recuo do defensor (90 ao bloquear, 150 ao sofrer
-um golpe, durante 9 frames). O motor gráfico e de jogo usado é o FXGL.
+contactos antes das reações, permitindo trades. Durante os frames ativos, cada
+normal cobre o braço ou a perna que executa o golpe com caixas junto à silhueta.
+As caixas do mesmo normal contam como um só acerto.
+`ReacaoContacto`
+aplica 3 frames de pausa aos leves, 4 aos médios e 7 aos fortes em acerto limpo.
+Na guarda, cada pausa perde 1 frame. O recuo do defensor dura 9 frames.
 
 Ver `PERFIL_RYU.md` para os direcionais, limites de fidelidade e testes executáveis.
 
@@ -355,8 +422,7 @@ Bloqueios e guard break não recebem os bónus de counter.
 
 São regras comuns inspiradas no SF6, não uma reprodução integral: ainda não há
 reações específicas por golpe (crumple, launch ou knockdown de Punish Counter),
-Drive, throws ou scaling de combos. O startup, os frames ativos, a recuperação
-e as animações dos ataques não foram alongados.
+Drive, throws ou scaling de combos.
 
 ## Estrutura principal
 

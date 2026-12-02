@@ -10,8 +10,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
-call mvn clean compile exec:java
-if errorlevel 1 (
+call mvn compile exec:java
+set "codigoSaida=%ERRORLEVEL%"
+if not "%codigoSaida%"=="0" (
     echo.
     echo O jogo terminou com erro. Verifique a mensagem acima.
 ) else (
@@ -20,3 +21,4 @@ if errorlevel 1 (
 )
 
 pause
+exit /b %codigoSaida%

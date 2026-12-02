@@ -41,6 +41,7 @@ public final class StreetFrameApp extends GameApplication {
 
     void aplicarPersonagens() {
         if (gestor == null) return;
+        prepararSpritesDaPartida();
         gestor.trocarPersonagem(LadoLutador.JOGADOR, ConfiguracaoPartida.ATUAL.personagem(0));
         gestor.trocarPersonagem(LadoLutador.OPONENTE, ConfiguracaoPartida.ATUAL.personagem(1));
     }
@@ -49,8 +50,10 @@ public final class StreetFrameApp extends GameApplication {
     protected void initSettings(GameSettings settings) {
         settings.setTitle("TPI Fighter");
         settings.setVersion("0.1");
-        settings.setWidth(960);
-        settings.setHeight(560);
+        settings.setWidth(ResolucaoJanela.LARGURA_LOGICA);
+        settings.setHeight(ResolucaoJanela.ALTURA_LOGICA);
+        settings.setScaleAffectedOnResize(true);
+        settings.setPreserveResizeRatio(true);
         settings.setMainMenuEnabled(true);
         settings.setCloseConfirmation(false);
         settings.setFullScreenAllowed(true);
@@ -95,6 +98,9 @@ public final class StreetFrameApp extends GameApplication {
         vars.put("tipoAcerto", "");
         vars.put("comboJogador", "");
         vars.put("comboOponente", "");
+        vars.put("tempoRonda", GestorCombate.DURACAO_RONDA);
+        vars.put(LadoLutador.JOGADOR.variavelPersonagem(), ConfiguracaoPartida.ATUAL.personagem(0));
+        vars.put(LadoLutador.OPONENTE.variavelPersonagem(), ConfiguracaoPartida.ATUAL.personagem(1));
     }
 
     @Override
@@ -113,12 +119,15 @@ public final class StreetFrameApp extends GameApplication {
     @Override
     protected void initGame() {
         VistaLutador.prepararCombate();
-        VistaLutador.prepararIdle(ConfiguracaoPartida.ATUAL.personagem(0));
-        VistaLutador.prepararIdle(ConfiguracaoPartida.ATUAL.personagem(1));
+        prepararSpritesDaPartida();
         gestor = criarGestor();
         getGameWorld().addEntityFactory(new FabricaEntidades(gestor));
         gestor.criarMundo();
         limparTeclado();
+    }
+
+    private void prepararSpritesDaPartida() {
+        VistaLutador.prepararPartida(ConfiguracaoPartida.ATUAL.personagem(0), ConfiguracaoPartida.ATUAL.personagem(1));
     }
 
     @Override

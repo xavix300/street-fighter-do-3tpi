@@ -28,7 +28,6 @@ public final class VistaLutador extends Group {
     private record Sprite(Image imagem, double x, double y) { }
 
     private final ImageView sprite = new ImageView();
-    private final ImageView pulso = new ImageView();
     private final Scale espelho = new Scale(1, 1, 32, 0);
     private Personagem personagem;
     private AcaoCombate acaoVisivel;
@@ -46,13 +45,7 @@ public final class VistaLutador extends Group {
         sprite.setSmooth(true);
         sprite.setPreserveRatio(true);
         sprite.getTransforms().add(espelho);
-        pulso.setVisible(false);
-        pulso.setSmooth(true);
-        pulso.setFitWidth(24);
-        pulso.setFitHeight(16);
-        pulso.getTransforms().add(espelho);
-        pulso.setViewOrder(-1);
-        getChildren().addAll(pulso, sprite);
+        getChildren().add(sprite);
         olharPara(lado.orientacao());
         var idle = AtlasLutador.preCarregado(personagem, AcaoCombate.IDLE);
         if (idle == null) mostrar(AcaoCombate.IDLE, 0);
@@ -64,7 +57,6 @@ public final class VistaLutador extends Group {
     public void definirPersonagem(Personagem nova) {
         personagem = Objects.requireNonNull(nova);
         acaoVisivel = null;
-        pulso.setVisible(false);
         if (atlasVisivel != null) {
             var idle = AtlasLutador.abrir(nova, AcaoCombate.IDLE, false);
             if (idle.disponivel()) {
@@ -96,6 +88,11 @@ public final class VistaLutador extends Group {
     }
 
     void mostrar(DefinicaoAnimacao combate, int pose, double tempo) {
+        var atlas = AtlasLutador.preCarregado(personagem, combate.acao());
+        if (atlas != null && atlas.porTick() && combate == RepositorioFrames.combate(personagem).get(combate.acao())) {
+            mostrarQuadro(atlas, atlas.quadro(pose, combate.frames().size(), 0));
+            return;
+        }
         if (atlasVisivel != null) return;
         var arte = RepositorioFrames.poses(personagem).get(combate.acao());
         int indice = combate.acao().eAtaque() && combate != arte
@@ -107,60 +104,49 @@ public final class VistaLutador extends Group {
     void apresentarAnimacao(DefinicaoAnimacao combate, int pose, double progresso) {
         var acao = combate.acao();
         var atlas = AtlasLutador.abrir(personagem, acao, true);
-        // Durante a descodificação, manter a última imagem inteira.
-        if (!atlas.disponivel()) return;
+        double duracao = combate.frame(pose).duracaoFrames();
+        double tempo = Math.min(progresso * duracao, Math.nextDown(duracao));
+        if (!atlas.disponivel()) {
+            // A primeira execução também mostra o golpe enquanto o atlas é descodificado.
+            atlasVisivel = null;
+            mostrar(combate, pose, tempo);
+            return;
+        }
         var arte = RepositorioFrames.poses(personagem).get(acao);
         int quadro;
-        if (acao.eAtaque() && combate != arte) {
-            double tempo = Math.min(progresso, Math.nextDown(1.0)) * combate.frame(pose).duracaoFrames();
+        if (!atlas.hd() && acao.eAtaque() && combate != arte) {
             quadro = arte.planoVisualAtaque(AtlasLutador.POSES).indice(combate, pose, tempo);
         } else {
-            quadro = AtlasLutador.indice(pose, combate.frames().size(), progresso);
+            quadro = atlas.quadro(pose, combate.frames().size(), progresso);
         }
         mostrarQuadro(atlas, quadro);
     }
 
     private void mostrarQuadro(AtlasLutador atlas, int quadro) {
         if (atlas == atlasVisivel && quadro == quadroVisual) return;
-        sprite.setX(-32);
-        sprite.setY(0);
-        sprite.setFitWidth(128);
-        sprite.setFitHeight(112);
-        sprite.setViewport(AtlasLutador.area(quadro));
+        sprite.setX(atlas.x());
+        sprite.setY(atlas.y());
+        sprite.setFitWidth(atlas.largura());
+        sprite.setFitHeight(atlas.altura());
+        sprite.setViewport(atlas.area(quadro));
         sprite.setImage(atlas.imagem());
         atlasVisivel = atlas;
         quadroVisual = quadro;
-    }
-
-    /** O Pulso usa a hitbox comum do golpe; a energia acompanha a pose. */
-    void mostrarPulso(AcaoCombate acao, int pose, boolean contacto) {
-        int passo = pose - 7;
-        if (acao != AcaoCombate.SOLAR_PLEXUS || passo < 0 || passo >= 8) {
-            pulso.setVisible(false);
-            return;
-        }
-        String efeito = contacto ? "pulse_impact" : "pulse_projectile";
-        String caminho = Personagem.SINTRA.pastaSprites() + "fx/" + efeito + "/"
-                + efeito + "_%02d.png".formatted(passo + 1);
-        pulso.setImage(RETRATOS.computeIfAbsent(caminho, VistaLutador::carregar));
-        pulso.setX(70 + passo * 2);
-        pulso.setY(43);
-        pulso.setVisible(true);
+        acaoVisivel = null;
     }
 
     public static Image imagem(Personagem personagem, AcaoCombate acao, int pose) {
         return RETRATOS.computeIfAbsent(personagem.caminhoPose(acao, pose), caminho -> {
             var atlas = AtlasLutador.abrir(personagem, acao, false);
             if (!atlas.disponivel()) return carregar(caminho);
-            var definicao = RepositorioFrames.poses(personagem).get(acao);
-            var area = AtlasLutador.area(AtlasLutador.indice(pose, definicao.frames().size(), 0));
-            return new WritableImage(atlas.imagem().getPixelReader(), (int) area.getMinX(), (int) area.getMinY(),
-                    AtlasLutador.LARGURA, AtlasLutador.ALTURA);
+            var definicao = (atlas.hd() ? RepositorioFrames.combate(personagem) : RepositorioFrames.poses(personagem))
+                    .get(acao);
+            return atlas.quadroCompleto(atlas.quadro(pose, definicao.frames().size(), 0));
         });
     }
 
-    public static void prepararIdle(Personagem personagem) {
-        AtlasLutador.abrir(personagem, AcaoCombate.IDLE, false);
+    public static void prepararPartida(Personagem primeiro, Personagem segundo) {
+        AtlasLutador.prepararPartida(primeiro, segundo);
     }
 
     /** Executado pela tarefa da cena de carregamento, antes de começar a ronda. */

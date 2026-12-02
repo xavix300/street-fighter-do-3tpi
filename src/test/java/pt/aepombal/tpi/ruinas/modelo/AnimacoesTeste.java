@@ -1,6 +1,10 @@
 package pt.aepombal.tpi.ruinas.modelo;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
 
 /** Verifica os dados reais e os PNGs que o jogo carrega, sem abrir uma janela. */
@@ -9,6 +13,8 @@ public final class AnimacoesTeste {
         var animacoes = new RepositorioFrames().carregar(Path.of("dados", "frames.csv"));
         for (var personagem : Personagem.values()) {
             var poses = RepositorioFrames.poses(personagem);
+            var combate = RepositorioFrames.combate(personagem);
+            verificarTemposHd(combate);
             for (var acao : AcaoCombate.values()) {
                 var sequencia = poses.get(acao);
                 int quantidade = sequencia.frames().size();
@@ -33,7 +39,48 @@ public final class AnimacoesTeste {
                     verificar(!sequencia.frame(0).temHitbox() && !sequencia.frame(quantidade - 1).temHitbox(),
                             "Falta preparação ou recuperação: " + personagem + "/" + acao);
                 }
+                for (var frame : combate.get(acao).frames()) {
+                    if (acao.eNormal()) {
+                        verificar(frame.duracaoFrames() == 1, "Normal sem uma pose por tick: " + acao);
+                        var ofensivas = frame.caixasDoTipo(TipoCaixa.HIT);
+                        if (!ofensivas.isEmpty()) {
+                            verificar(ofensivas.size() >= 3, "Falta segmentar o membro atacante: " + acao);
+                        }
+                        for (var ataque : ofensivas) {
+                            verificar(ataque.dano() == danoHd(acao), "Dano HD incorreto: " + acao);
+                            var ponta = ofensivas.getFirst();
+                            verificar(ataque.identificador().equals(ponta.identificador())
+                                            && ataque.hitStun() == ponta.hitStun()
+                                            && ataque.blockStun() == ponta.blockStun(),
+                                    "As caixas do membro devem pertencer ao mesmo impacto: " + acao);
+                            verificar(ataque == ponta || Math.min(ataque.caixa().largura(),
+                                            ataque.caixa().altura()) <= 8,
+                                    "Segmento de impacto demasiado largo: " + acao);
+                        }
+                        if (acao.eAgachado()) {
+                            verificar(alturaCorpo(frame) <= 77, "Golpe agachado levanta o corpo: " + acao);
+                        }
+                    }
+                    var corpo = frame.caixasDoTipo(TipoCaixa.HURT);
+                    verificar(corpo.size() >= 4,
+                            "Hurtboxes pouco detalhadas: " + personagem + "/" + acao);
+                    verificar(!frame.caixasDoTipo(TipoCaixa.PUSH).isEmpty(),
+                            "Frame sem pushbox: " + personagem + "/" + acao);
+                    for (var zona : corpo) {
+                        var caixa = zona.caixa();
+                        verificar(caixa.x() >= -32 && caixa.y() >= 0
+                                        && caixa.x() + caixa.largura() <= 96
+                                        && caixa.y() + caixa.altura() <= 112,
+                                "Hurtbox fora do frame: " + personagem + "/" + acao + " / " + caixa);
+                    }
+                }
             }
+            var idle = combate.get(AcaoCombate.IDLE).frames().getLast();
+            var agachado = combate.get(AcaoCombate.CROUCH).frames().getLast();
+            verificar(alturaCorpo(agachado) <= alturaCorpo(idle) * 0.85,
+                    "Agachamento demasiado alto: " + personagem);
+            var guardaBaixa = combate.get(AcaoCombate.LOW_BLOCK).frames().getLast();
+            verificar(alturaCorpo(guardaBaixa) <= 77, "Guarda baixa termina de pé: " + personagem);
         }
         for (var acao : AcaoCombate.values()) {
             if (!(acao == AcaoCombate.LP || acao == AcaoCombate.MP || acao == AcaoCombate.LK
@@ -116,7 +163,61 @@ public final class AnimacoesTeste {
         System.out.println("Animações, recursos, impactos e ataques agachados: OK");
     }
 
+    private static int danoHd(AcaoCombate acao) {
+        return switch (acao) {
+            case CROUCH_LK -> 120;
+            case LP, LK, CROUCH_LP, AIR_LP, AIR_LK -> 180;
+            case CROUCH_MK, AIR_MK -> 300;
+            case MP, CROUCH_MP -> 360;
+            case MK, AIR_MP -> 420;
+            case HP, CROUCH_HP, AIR_HP, AIR_HK -> 480;
+            case HK, CROUCH_HK -> 540;
+            default -> throw new IllegalArgumentException("Normal desconhecido: " + acao);
+        };
+    }
+
+    private static void verificarTemposHd(Map<AcaoCombate, DefinicaoAnimacao> combate) {
+        verificarJanela(combate.get(AcaoCombate.LP), 9, 3, 9);
+        verificarJanela(combate.get(AcaoCombate.LK), 10, 3, 10);
+        verificarJanela(combate.get(AcaoCombate.MP), 11, 4, 11);
+        verificarJanela(combate.get(AcaoCombate.MK), 12, 4, 13);
+        verificarJanela(combate.get(AcaoCombate.HP), 17, 5, 24);
+        verificarJanela(combate.get(AcaoCombate.HK), 18, 6, 22);
+        verificarJanela(combate.get(AcaoCombate.CROUCH_HP), 15, 5, 20);
+        verificarJanela(combate.get(AcaoCombate.CROUCH_HK), 17, 6, 23);
+        verificarJanela(combate.get(AcaoCombate.AIR_HP), 15, 5, 14);
+        verificarJanela(combate.get(AcaoCombate.AIR_HK), 17, 6, 16);
+        verificar(framesAtivos(combate.get(AcaoCombate.AXE_KICK)).equals(List.of(10, 11, 12, 13, 14, 20, 21, 22)),
+                "Axe Kick deve manter duas janelas de impacto separadas");
+    }
+
+    private static void verificarJanela(DefinicaoAnimacao golpe, int arranque, int ativos, int recuperacao) {
+        var esperado = IntStream.range(arranque, arranque + ativos).boxed().toList();
+        verificar(framesAtivos(golpe).equals(esperado), "Janela HD incorreta: " + golpe.acao());
+        int total = golpe.frames().stream().mapToInt(FrameCombate::duracaoFrames).sum();
+        verificar(total == arranque - 1 + ativos + recuperacao, "Recuperação HD incorreta: " + golpe.acao());
+    }
+
+    private static List<Integer> framesAtivos(DefinicaoAnimacao golpe) {
+        List<Integer> ativos = new ArrayList<>();
+        int tick = 1;
+        for (var pose : golpe.frames()) {
+            for (int i = 0; i < pose.duracaoFrames(); i++, tick++) {
+                if (pose.temHitbox()) ativos.add(tick);
+            }
+        }
+        return ativos;
+    }
+
     private static void verificar(boolean condicao, String mensagem) {
         if (!condicao) throw new AssertionError(mensagem);
+    }
+
+    private static double alturaCorpo(FrameCombate frame) {
+        var caixas = frame.caixasDoTipo(TipoCaixa.HURT);
+        double topo = caixas.stream().mapToDouble(caixa -> caixa.caixa().y()).min().orElseThrow();
+        double fundo = caixas.stream().mapToDouble(caixa -> caixa.caixa().y() + caixa.caixa().altura())
+                .max().orElseThrow();
+        return fundo - topo;
     }
 }

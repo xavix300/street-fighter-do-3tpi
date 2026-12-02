@@ -15,10 +15,10 @@ public enum Dificuldade {
     NIVEL_2(20, 35, 20, OponenteEquilibrado::new),
     NIVEL_3(16, 29, 30, OponenteAgressivo::new),
     NIVEL_4(13, 24, 42, OponenteAgressivo::new),
-    NIVEL_5(11, 19, 54, OponenteAgressivo::new),
-    NIVEL_6( 9, 15, 66, OponenteDefensivo::new),
-    NIVEL_7( 7, 11, 76, OponenteDefensivo::new),
-    NIVEL_8( 6,  8, 86, OponenteDefensivo::new);
+    NIVEL_5(12, 20, 48, OponenteAgressivo::new),
+    NIVEL_6(12, 16, 53, OponenteDefensivo::new),
+    NIVEL_7(11, 14, 59, OponenteDefensivo::new),
+    NIVEL_8(10, 11, 65, OponenteDefensivo::new);
 
     public static final Dificuldade INICIAL = NIVEL_4;
     private static final Dificuldade[] NIVEIS = values();

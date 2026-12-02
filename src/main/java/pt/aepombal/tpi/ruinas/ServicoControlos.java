@@ -3,6 +3,7 @@ package pt.aepombal.tpi.ruinas;
 import com.almasb.fxgl.core.EngineService;
 import com.almasb.fxgl.dsl.FXGL;
 import com.almasb.fxgl.scene.Scene;
+import javafx.application.Platform;
 import javafx.scene.input.KeyCombination;
 import javafx.stage.Stage;
 import java.util.HashSet;
@@ -28,9 +29,15 @@ public final class ServicoControlos extends EngineService {
     @Override
     public void onMainLoopStarting() {
         for (var comando : comandos) comando.iniciar();
-        if (FXGL.getSceneService().getCurrentScene().getRoot().getScene().getWindow() instanceof Stage stage) {
+        var cena = FXGL.getSceneService().getCurrentScene().getRoot().getScene();
+        if (cena != null && cena.getWindow() instanceof Stage stage) {
             // Esc abre a pausa sem retirar o jogo do ecrã inteiro.
             stage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
+            stage.fullScreenProperty().addListener((obs, antes, inteiro) -> {
+                if (!inteiro) Platform.runLater(
+                        () -> ResolucaoJanela.aplicar(stage, DefinicoesJogo.ATUAIS.janela1440p));
+            });
+            Platform.runLater(() -> ResolucaoJanela.aplicar(stage, DefinicoesJogo.ATUAIS.janela1440p));
         }
     }
 
@@ -47,8 +54,8 @@ public final class ServicoControlos extends EngineService {
             direcaoAnterior = 0;
             espera = .35;
         }
-        boolean focado = cena.getRoot().getScene() != null
-                && cena.getRoot().getScene().getWindow().isFocused();
+        var palco = cena.getRoot().getScene();
+        boolean focado = palco != null && palco.getWindow() != null && palco.getWindow().isFocused();
         janelaFocada = focado;
         int agregado = 0;
         int premidos = 0;

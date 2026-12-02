@@ -95,7 +95,7 @@ Os formatos e locais de dados estão explicados em
 O projeto define Java release 21, FXGL 21.1 e JNA 5.17.0 no `pom.xml`. FXGL
 inclui JavaFX como dependência. JNA permite falar com APIs de comandos do
 Windows. O executável de arranque Maven é
-`mvn clean compile exec:java`; `run.bat` chama esse comando a partir da pasta
+`mvn compile exec:java`; `run.bat` chama esse comando a partir da pasta
 do projeto.
 
 Para os passos operacionais, consulta a secção Executar do

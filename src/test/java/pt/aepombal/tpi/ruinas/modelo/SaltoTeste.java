@@ -14,12 +14,14 @@ public final class SaltoTeste {
             salto.atualizar(4.0 / 60.0);
             verificar(salto.altura() == 0 && !salto.aPreparar(), "Quatro frames de prejump");
             int duracao = direcao == 0 ? 39 : 38;
+            verificar(salto.ticksAteAterrar() == duracao, "Ticks de voo restantes à saída do chão");
             salto.atualizar(duracao / 120.0);
             verificar(Math.abs(salto.altura() + 144) < 0.001, "Topo a meio do tempo aéreo");
             verificar(salto.indiceFrame(12) == 6, "Pose do topo");
             verificar(salto.consumirAtaque() && !salto.consumirAtaque(), "Só um ataque por salto");
             salto.atualizar(duracao / 120.0);
             verificar(salto.noChao() && salto.altura() == 0 && salto.direcao() == 0, "Aterragem");
+            verificar(salto.ticksAteAterrar() == 0, "Sem ticks de voo após a aterragem");
             verificar(!salto.consumirAtaque(), "Ataque aéreo proibido no chão");
             salto.iniciar(direcao);
             salto.atualizar(5.0 / 60.0);

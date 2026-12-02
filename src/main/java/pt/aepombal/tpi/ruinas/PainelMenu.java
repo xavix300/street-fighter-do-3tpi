@@ -263,6 +263,9 @@ final class PainelMenu extends StackPane {
                         linha("T  /  F3 ou H  /  ESC", "Provocação / caixas de combate / pausa"),
                         label("P2 no teclado: setas, Num 7/8/9 e Num 4/5/6. Provocação: Num 0.", 12, "#9DC8EC"),
                         label("Xbox: X/Y/RB e A/B/LB  ·  PS5: Quadrado/Triângulo/R1 e Cruz/Círculo/L1.", 12, "#9DC8EC"),
+                        label("Lutadores 01 e 02 · Frente + MP/HP/HK: Collarbone Breaker / Pulso / Whirlwind Kick\n"
+                                + "Trás + HP/HK: Uppercut / Axe Kick · Trás + MP: anti-air · Baixo + trás + MP: anti-air agachado",
+                                11, "#9DC8EC"),
                         opcao("Mostrar a ajuda dos controlos durante o combate", definicoes.ajudaDosControlos.get(),
                                 definicoes.ajudaDosControlos::set, guardar));
             }
@@ -274,7 +277,11 @@ final class PainelMenu extends StackPane {
                 }, guardar);
                 if (janela != null) ecra.setSelected(janela.isFullScreen());
                 conteudo.getChildren().addAll(ecra,
-                        opcao("Faíscas e efeitos de impacto", definicoes.efeitosVisuais.get(),
+                        opcao("Janela 1440p (2560 × 1440)", definicoes.janela1440p, ativo -> {
+                            definicoes.janela1440p = ativo;
+                            if (janela != null) ResolucaoJanela.aplicar(janela, ativo);
+                        }, guardar),
+                        opcao("Efeitos visuais de combate", definicoes.efeitosVisuais.get(),
                                 definicoes.efeitosVisuais::set, guardar),
                         opcao("Mostrar dados de combate (vantagem em frames)", definicoes.dadosDeCombate.get(),
                                 definicoes.dadosDeCombate::set, guardar));

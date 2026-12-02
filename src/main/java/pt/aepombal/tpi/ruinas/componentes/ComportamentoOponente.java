@@ -14,13 +14,17 @@ import java.util.concurrent.ThreadLocalRandom;
 public abstract class ComportamentoOponente extends Component {
 
     private static final int TICKS_MEMORIA = 90;
-    private static final double DISTANCIA_REACAO = 170;
-    private static final int JANELA_ANTI_AIR = 18;
+    private static final double DISTANCIA_REACAO = 245;
+    private static final int JANELA_ANTI_AIR = 22;
+    private static final int ATRASO_ANTI_AIR = 6;
+    private static final int ATRASO_PUNICAO = 2;
+    private static final int BONUS_DEFESA_REPETICAO = 18;
+    private static final int ANTECIPACAO_REPETICAO = 2;
     private static final List<AcaoCombate> GOLPES_PUNICAO = List.of(
             AcaoCombate.LP, AcaoCombate.MP, AcaoCombate.MK, AcaoCombate.CROUCH_LK,
             AcaoCombate.CROUCH_MP, AcaoCombate.CROUCH_MK);
     private static final List<AcaoCombate> GOLPES_ANTI_AIR = List.of(
-            AcaoCombate.ANTI_AIR_MP, AcaoCombate.ANTI_AIR_CROUCH_MP);
+            AcaoCombate.HP, AcaoCombate.HK, AcaoCombate.CROUCH_HP);
 
     protected final GestorCombate gestor;
     private final Dificuldade dificuldade;
@@ -29,8 +33,10 @@ public abstract class ComportamentoOponente extends Component {
     private AcaoCombate acaoObservada;
     private AcaoCombate ultimoAtaqueObservado;
     private int ticksObservados;
+    private int ticksDaAcaoObservada;
     private int ticksSemAtaque;
     private int ticksNoAr;
+    private int ticksEmRecuperacao;
     private boolean ataqueRepetido;
     private boolean vaiDefender;
     private boolean defesaReativa;
@@ -50,6 +56,10 @@ public abstract class ComportamentoOponente extends Component {
         if (alvo == null) return;
         observar(alvo);
         if (!cpu.podeAgirNoChao() || reagir(cpu, alvo)) return;
+        if (alvo.estaNoAr()) {
+            cpu.parar();
+            return;
+        }
         if (ticksAteDecisao == 0) {
             decidir(alvo);
             ticksAteDecisao = dificuldade.ticksDecisao();
@@ -59,18 +69,22 @@ public abstract class ComportamentoOponente extends Component {
 
     private void observar(ComponenteLutador alvo) {
         AcaoCombate acao = alvo.acao();
-        if (acao != acaoObservada) {
+        int ticksDaAcao = alvo.ticksNaAcao();
+        if (acao != acaoObservada || ticksDaAcao < ticksDaAcaoObservada) {
             acaoObservada = acao;
             ticksObservados = 0;
             if (acao.eAtaque()) {
                 ataqueRepetido = dificuldade.leRepeticoes() && acao == ultimoAtaqueObservado;
                 ultimoAtaqueObservado = acao;
                 respondeuAoGolpe = false;
-                vaiDefender = ataqueRepetido
-                        || ThreadLocalRandom.current().nextInt(100) < dificuldade.chanceDefesa();
+                int chanceDefesa = dificuldade.chanceDefesa()
+                        + (ataqueRepetido ? BONUS_DEFESA_REPETICAO : 0);
+                vaiDefender = ThreadLocalRandom.current().nextInt(100) < chanceDefesa;
             }
         }
+        ticksDaAcaoObservada = ticksDaAcao;
         ticksObservados++;
+        ticksEmRecuperacao = alvo.emRecuperacaoVulneravel() ? ticksEmRecuperacao + 1 : 0;
         if (acao.eAtaque()) {
             ticksSemAtaque = 0;
         } else if (ultimoAtaqueObservado != null && ++ticksSemAtaque >= TICKS_MEMORIA) {
@@ -86,13 +100,15 @@ public abstract class ComportamentoOponente extends Component {
 
     private boolean reagir(ComponenteLutador cpu, ComponenteLutador alvo) {
         if (distancia() <= DISTANCIA_REACAO) {
-            if (dificuldade.usaAntiAir() && !respondeuAoSalto && ticksNoAr >= dificuldade.ticksReacao()
+            if (dificuldade.usaAntiAir() && !respondeuAoSalto
+                    && ticksNoAr >= dificuldade.ticksReacao() + ATRASO_ANTI_AIR
                     && atacarMaisRapido(cpu, alvo, GOLPES_ANTI_AIR, JANELA_ANTI_AIR)) {
                 respondeuAoSalto = true;
                 return true;
             }
             FaseAtaque fase = alvo.faseAtaqueAtual();
-            if (vaiDefender && ticksObservados >= dificuldade.ticksReacao()
+            int reacaoDefesa = dificuldade.ticksReacao() - (ataqueRepetido ? ANTECIPACAO_REPETICAO : 0);
+            if (vaiDefender && ticksObservados >= reacaoDefesa
                     && (fase == FaseAtaque.PREPARACAO || fase == FaseAtaque.ATIVA)) {
                 defesaReativa = true;
                 cpu.definirBaixo(alvo.acao().exigeBloqueioBaixo());
@@ -101,7 +117,7 @@ public abstract class ComportamentoOponente extends Component {
             }
             terminarDefesaReativa();
             if (!respondeuAoGolpe && (ataqueRepetido || dificuldade.puneGolpesIsolados())
-                    && ticksObservados >= dificuldade.ticksReacao() && alvo.emRecuperacaoVulneravel()
+                    && ticksEmRecuperacao >= dificuldade.ticksReacao() / 2 + ATRASO_PUNICAO
                     && atacarMaisRapido(cpu, alvo, GOLPES_PUNICAO, alvo.framesRecuperacaoRestantes() + 1)) {
                 respondeuAoGolpe = true;
                 return true;

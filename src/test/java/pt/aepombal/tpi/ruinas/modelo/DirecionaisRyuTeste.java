@@ -12,15 +12,17 @@ public final class DirecionaisRyuTeste {
         int[] direcoes = {1, 1, -1, -1, 1};
         AcaoCombate[] ataques = {AcaoCombate.COLLARBONE_BREAKER, AcaoCombate.SOLAR_PLEXUS,
                 AcaoCombate.SHORT_UPPERCUT, AcaoCombate.AXE_KICK, AcaoCombate.WHIRLWIND_KICK};
-        int[][] tempos = {{20,4,19,600}, {20,5,16,800}, {7,4,26,800}, {10,14,21,800}, {16,4,20,800}};
+        int[][] tempos = {{20,4,19,600}, {20,5,16,800}, {7,4,26,800}, {10,13,21,800}, {16,4,20,800}};
         for (int i = 0; i < ataques.length; i++) {
             var acao = ataques[i];
             for (int orientacao : new int[]{-1, 1}) {
                 int mundo = direcoes[i] * orientacao;
-                verificar(botoes[i].selecionarAtaque(false, mundo * orientacao) == acao, "Comando relativo");
+                verificar(botoes[i].selecionarAtaque(false, mundo * orientacao) == botoes[i],
+                        "Frente e trás conservam o normal");
                 verificar(botoes[i].selecionarAtaque(true, mundo * orientacao) == botoes[i].agachado(),
                         "Baixo prevalece nas diagonais");
             }
+            verificar(!acao.eNormal(), "Direcional indisponível na partida");
             verificar(acao.aereo().eAtaqueAereo(), "No ar usa normal aéreo");
             var animacao = mapa.get(acao);
             int total = tempos[i][0] - 1 + tempos[i][1] + tempos[i][2];
